@@ -8,7 +8,7 @@
 // - Drives doc.notifier.changed() + _didSomething() like all changes
 
 import { Change } from "../core/change";
-import type { SongDocument } from "../song-document";
+import type { SongDocLike } from "../core/song-doc-like";
 
 export interface ModuleModMap {
 	[key: string]: number | undefined;
@@ -16,14 +16,14 @@ export interface ModuleModMap {
 
 export class ChangeSetParam extends Change {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		paramKey: string,
 		oldValue: number | boolean,
 		newValue: number | boolean,
 		modKey?: number,
 	) {
 		super();
-		const instrument = doc.getCurrentInstrument();
+		const instrument = doc.getCurrentInstrumentObj();
 		(instrument as unknown as Record<string, unknown>)[paramKey] = newValue;
 
 		if (modKey !== undefined) {
@@ -36,7 +36,7 @@ export class ChangeSetParam extends Change {
 }
 
 export function createChangeForParam(
-	doc: SongDocument,
+	doc: SongDocLike,
 	paramKey: string,
 	oldValue: number | boolean,
 	newValue: number | boolean,

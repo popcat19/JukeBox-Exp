@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import { Config } from "../../../synth/synth-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeUnison extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.unison;
@@ -31,7 +31,7 @@ export class ChangeUnison extends Change {
 }
 
 export class ChangeUnisonVoices extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevUnison: number = instrument.unison;
@@ -46,7 +46,7 @@ export class ChangeUnisonVoices extends Change {
 }
 
 export class ChangeUnisonSpread extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevUnison: number = instrument.unison;
@@ -61,7 +61,7 @@ export class ChangeUnisonSpread extends Change {
 }
 
 export class ChangeUnisonOffset extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevUnison: number = instrument.unison;
@@ -76,7 +76,7 @@ export class ChangeUnisonOffset extends Change {
 }
 
 export class ChangeUnisonExpression extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevUnison: number = instrument.unison;
@@ -91,7 +91,7 @@ export class ChangeUnisonExpression extends Change {
 }
 
 export class ChangeUnisonSign extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevUnison: number = instrument.unison;

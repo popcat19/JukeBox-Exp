@@ -112,26 +112,38 @@ describe("buildModulePanel with param override", () => {
 // ─── ChangeSetParam ──────────────────────────────────────────────────────────
 
 describe("ChangeSetParam", () => {
-	test("constructor does not throw", () => {
+	test("writes param value onto current instrument object", () => {
+		const instrument: Record<string, unknown> = { testKey: 0 };
+		let changed = 0;
 		const doc = {
-			getCurrentInstrument: () => ({}),
+			channel: 0,
+			getCurrentInstrument: () => 0,
+			getCurrentInstrumentObj: () => instrument,
 			synth: { unsetMod: () => {} },
-			notifier: { changed: () => {} },
+			notifier: { changed: () => { changed++; } },
 		} as any;
 
 		const change = new ChangeSetParam(doc, "testKey", 0, 5);
-		expect(change).toBeDefined();
+		expect(change.isNoop()).toBeFalse();
+		expect(instrument.testKey).toBe(5);
+		expect(changed).toBe(1);
 	});
 
-	test("accepts optional modKey", () => {
+	test("accepts optional modKey and passes channel and instrument index to unsetMod", () => {
+		const instrument: Record<string, unknown> = { testKey: 0 };
+		let unsetArgs: number[] | null = null;
 		const doc = {
-			getCurrentInstrument: () => ({}),
-			synth: { unsetMod: () => {} },
+			channel: 2,
+			getCurrentInstrument: () => 1,
+			getCurrentInstrumentObj: () => instrument,
+			synth: { unsetMod: (mod: number, ch: number, inst: number) => { unsetArgs = [mod, ch, inst]; } },
 			notifier: { changed: () => {} },
 		} as any;
 
 		const change = new ChangeSetParam(doc, "testKey", 0, 5, 42);
-		expect(change).toBeDefined();
+		expect(change.isNoop()).toBeFalse();
+		expect(instrument.testKey).toBe(5);
+		expect(unsetArgs).toEqual([42, 2, 1]);
 	});
 });
 

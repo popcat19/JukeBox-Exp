@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import type { SustainType } from "../../../synth/synth-config";
 import { Change, UndoableChange } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeDrumsetEnvelope extends Change {
-	constructor(doc: SongDocument, drumIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, drumIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.drumsetEnvelopes[drumIndex];
@@ -25,7 +25,7 @@ export class ChangeDrumsetEnvelope extends Change {
 }
 
 export class ChangeStringSustainType extends Change {
-	constructor(doc: SongDocument, newValue: SustainType) {
+	constructor(doc: SongDocLike, newValue: SustainType) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: SustainType = instrument.stringSustainType;
@@ -39,7 +39,7 @@ export class ChangeStringSustainType extends Change {
 }
 
 export class ChangeFadeInOut extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _instrument: Instrument;
 	private _instrumentPrevPreset: number;
 	private _instrumentNextPreset: number;
@@ -47,7 +47,7 @@ export class ChangeFadeInOut extends UndoableChange {
 	private _oldFadeOut: number;
 	private _newFadeIn: number;
 	private _newFadeOut: number;
-	constructor(doc: SongDocument, fadeIn: number, fadeOut: number) {
+	constructor(doc: SongDocLike, fadeIn: number, fadeOut: number) {
 		super(false);
 		this._doc = doc;
 		this._instrument = this._doc.getCurrentInstrumentObj();

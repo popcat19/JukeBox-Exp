@@ -26,7 +26,7 @@ import {
 } from "../../../synth/synth-config";
 import { EditorConfig, type Preset } from "../../config/editor-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 import {
 	biasedFullyRandom,
 	fullyRandom,
@@ -47,7 +47,7 @@ const unisonSupportedTypes: ReadonlySet<InstrumentType> = new Set([
 ]);
 
 export class ChangeInstrumentType extends Change {
-	constructor(doc: SongDocument, newType: number) {
+	constructor(doc: SongDocLike, newType: number) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		const plugin = getPlugin(newType);
@@ -85,7 +85,7 @@ export class ChangeInstrumentType extends Change {
 }
 
 export class ChangeCustomizeInstrument extends Change {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (instrument.preset !== instrument.type) {
@@ -97,7 +97,7 @@ export class ChangeCustomizeInstrument extends Change {
 }
 
 export class ChangeCustomWave extends Change {
-	constructor(doc: SongDocument, newArray: Float32Array) {
+	constructor(doc: SongDocLike, newArray: Float32Array) {
 		super();
 		const oldArray: Float32Array = doc.getCurrentInstrumentObj().customChipWave;
 		let comparisonResult: boolean = true;
@@ -137,7 +137,7 @@ export class ChangeCustomWave extends Change {
 }
 
 export class ChangeCustomAlgorythmorFeedback extends Change {
-	constructor(doc: SongDocument, newArray: number[][], carry: number, mode: string) {
+	constructor(doc: SongDocLike, newArray: number[][], carry: number, mode: string) {
 		super();
 		if (mode === "algorithm") {
 			const oldArray: number[][] = doc.getCurrentInstrumentObj().customAlgorithm.modulatedBy;
@@ -201,7 +201,7 @@ export class ChangeCustomAlgorythmorFeedback extends Change {
 }
 
 export class ChangePreset extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.preset;
@@ -266,7 +266,7 @@ export class ChangePreset extends Change {
 	}
 
 	private _expandZones(
-		doc: SongDocument,
+		doc: SongDocLike,
 		curInst: Instrument,
 		preset: Preset,
 		presetValue: number,
@@ -390,7 +390,7 @@ export class ChangePreset extends Change {
 }
 
 export class ChangeRandomGeneratedInstrument extends Change {
-	constructor(doc: SongDocument, usesCurrentInstrumentType: boolean) {
+	constructor(doc: SongDocLike, usesCurrentInstrumentType: boolean) {
 		super();
 
 		interface ItemWeight<T> {

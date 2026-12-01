@@ -16,10 +16,10 @@ import {
 	type FilterType,
 } from "../../synth/synth-config";
 import { Change, UndoableChange } from "../core/change";
-import type { SongDocument } from "../song-document";
+import type { SongDocLike } from "../core/song-doc-like";
 
 export class ChangeEQFilterType extends Change {
-	constructor(doc: SongDocument, instrument: Instrument, newValue: boolean) {
+	constructor(doc: SongDocLike, instrument: Instrument, newValue: boolean) {
 		super();
 		instrument.eqFilterType = newValue;
 		if (newValue) {
@@ -45,7 +45,7 @@ export class ChangeEQFilterType extends Change {
 }
 
 export class ChangeNoteFilterType extends Change {
-	constructor(doc: SongDocument, instrument: Instrument, newValue: boolean) {
+	constructor(doc: SongDocLike, instrument: Instrument, newValue: boolean) {
 		super();
 		instrument.noteFilterType = newValue;
 		if (newValue) {
@@ -71,12 +71,12 @@ export class ChangeNoteFilterType extends Change {
 }
 
 export class ChangeSongFilterAddPoint extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _filterSettings: FilterSettings;
 	private _point: FilterControlPoint;
 	private _index: number;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		filterSettings: FilterSettings,
 		point: FilterControlPoint,
 		index: number,
@@ -112,7 +112,7 @@ export class ChangeSongFilterAddPoint extends UndoableChange {
 }
 
 export class ChangeFilterAddPoint extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _instrument: Instrument;
 	private _instrumentPrevPreset: number;
 	private _instrumentNextPreset: number;
@@ -124,7 +124,7 @@ export class ChangeFilterAddPoint extends UndoableChange {
 	private _envelopeTargetsRemove: number[] = [];
 	private _envelopeIndicesRemove: number[] = [];
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		filterSettings: FilterSettings,
 		point: FilterControlPoint,
 		index: number,
@@ -237,7 +237,7 @@ export class FilterMoveData {
 }
 
 export class ChangeSongFilterMovePoint extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _point: FilterControlPoint;
 	private _oldFreq: number;
 	private _newFreq: number;
@@ -246,7 +246,7 @@ export class ChangeSongFilterMovePoint extends UndoableChange {
 	public pointIndex: number;
 	public pointType: FilterType;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		point: FilterControlPoint,
 		oldFreq: number,
 		newFreq: number,
@@ -289,7 +289,7 @@ export class ChangeSongFilterMovePoint extends UndoableChange {
 }
 
 export class ChangeFilterMovePoint extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _instrument: Instrument;
 	private _instrumentPrevPreset: number;
 	private _instrumentNextPreset: number;
@@ -302,7 +302,7 @@ export class ChangeFilterMovePoint extends UndoableChange {
 	public pointIndex: number;
 	public pointType: FilterType;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		point: FilterControlPoint,
 		oldFreq: number,
 		newFreq: number,
@@ -352,14 +352,14 @@ export class ChangeFilterMovePoint extends UndoableChange {
 }
 
 export class ChangeSongFilterSettings extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _filterSettings: FilterSettings;
 	private _subFilters: (FilterSettings | null)[];
 	private _oldSubFilters: (FilterSettings | null)[];
 	private _oldSettings: FilterSettings;
 
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		settings: FilterSettings,
 		oldSettings: FilterSettings,
 		subFilters: (FilterSettings | null)[] | null = null,
@@ -400,7 +400,7 @@ export class ChangeSongFilterSettings extends UndoableChange {
 }
 
 export class ChangeFilterSettings extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _instrument: Instrument;
 	private _instrumentPrevPreset: number;
 	private _instrumentNextPreset: number;
@@ -410,7 +410,7 @@ export class ChangeFilterSettings extends UndoableChange {
 	private _oldSettings: FilterSettings;
 	private _useNoteFilter: boolean;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		settings: FilterSettings,
 		oldSettings: FilterSettings,
 		useNoteFilter: boolean,

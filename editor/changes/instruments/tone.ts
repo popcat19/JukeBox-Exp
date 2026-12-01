@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import { Config } from "../../../synth/synth-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeChord extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.chord;
@@ -25,7 +25,7 @@ export class ChangeChord extends Change {
 }
 
 export class ChangeVibrato extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.vibrato;
@@ -43,7 +43,7 @@ export class ChangeVibrato extends Change {
 }
 
 export class ChangeVibratoDepth extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevVibrato: number = instrument.vibrato;
@@ -65,7 +65,7 @@ export class ChangeVibratoDepth extends Change {
 }
 
 export class ChangeEnvelopeSpeed extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		doc.synth.unsetMod(
@@ -85,7 +85,7 @@ export class ChangeEnvelopeSpeed extends Change {
 }
 
 export class ChangeVibratoSpeed extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevVibrato: number = instrument.vibrato;
@@ -107,7 +107,7 @@ export class ChangeVibratoSpeed extends Change {
 }
 
 export class ChangeVibratoDelay extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const prevVibrato: number = instrument.vibrato;
@@ -129,7 +129,7 @@ export class ChangeVibratoDelay extends Change {
 }
 
 export class ChangeVibratoType extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.vibratoType;
@@ -147,7 +147,7 @@ export class ChangeVibratoType extends Change {
 }
 
 export class ChangeArpeggioSpeed extends Change {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		instrument.arpeggioSpeed = newValue;
@@ -166,7 +166,7 @@ export class ChangeArpeggioSpeed extends Change {
 }
 
 export class ChangeFastTwoNoteArp extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.fastTwoNoteArp;
@@ -181,7 +181,7 @@ export class ChangeFastTwoNoteArp extends Change {
 }
 
 export class ChangeMonophonicTone extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.monoChordTone;
@@ -195,7 +195,7 @@ export class ChangeMonophonicTone extends Change {
 }
 
 export class ChangeClicklessTransition extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.clicklessTransition;
@@ -210,7 +210,7 @@ export class ChangeClicklessTransition extends Change {
 }
 
 export class ChangeAliasing extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.aliases;
@@ -225,7 +225,7 @@ export class ChangeAliasing extends Change {
 }
 
 export class ChangeInvertWave extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.invertWave;

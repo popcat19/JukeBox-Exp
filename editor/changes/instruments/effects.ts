@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import { EffectType } from "../../../synth/synth-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeTransition extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.transition;
@@ -25,7 +25,7 @@ export class ChangeTransition extends Change {
 }
 
 export class ChangeToggleEffects extends Change {
-	constructor(doc: SongDocument, toggleFlag: number, useInstrument: Instrument | null) {
+	constructor(doc: SongDocLike, toggleFlag: number, useInstrument: Instrument | null) {
 		super();
 		let instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (useInstrument != null) {

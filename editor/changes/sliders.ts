@@ -11,13 +11,13 @@
 import type { Instrument } from "../../synth";
 import { Config } from "../../synth/synth-config";
 import { Change } from "../core/change";
-import type { SongDocument } from "../song-document";
+import type { SongDocLike } from "../core/song-doc-like";
 
 export { ChangeFieldValue } from "./field-value";
 
 export class ChangeInstrumentSlider extends Change {
 	protected _instrument: Instrument;
-	constructor(private _doc: SongDocument) {
+	constructor(private _doc: SongDocLike) {
 		super();
 		this._instrument = this._doc.getCurrentInstrumentObj();
 	}
@@ -32,7 +32,7 @@ export class ChangeInstrumentSlider extends Change {
 
 // for envelope mod recording
 export class IndexableChange extends ChangeInstrumentSlider {
-	constructor(index: number, _doc: SongDocument) {
+	constructor(index: number, _doc: SongDocLike) {
 		super(_doc);
 		this.index = index;
 	}
@@ -45,7 +45,7 @@ export class IndexableChange extends ChangeInstrumentSlider {
 }
 
 export class ChangePulseWidth extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.pulseWidth = newValue;
 		doc.synth.unsetMod(
@@ -59,7 +59,7 @@ export class ChangePulseWidth extends ChangeInstrumentSlider {
 }
 
 export class ChangeDecimalOffset extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.decimalOffset = newValue;
 		doc.synth.unsetMod(
@@ -73,7 +73,7 @@ export class ChangeDecimalOffset extends ChangeInstrumentSlider {
 }
 
 export class ChangeSupersawDynamism extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.supersawDynamism = newValue;
 		doc.synth.unsetMod(
@@ -86,7 +86,7 @@ export class ChangeSupersawDynamism extends ChangeInstrumentSlider {
 	}
 }
 export class ChangeSupersawSpread extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.supersawSpread = newValue;
 		doc.synth.unsetMod(
@@ -99,7 +99,7 @@ export class ChangeSupersawSpread extends ChangeInstrumentSlider {
 	}
 }
 export class ChangeSupersawShape extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.supersawShape = newValue;
 		doc.synth.unsetMod(
@@ -113,7 +113,7 @@ export class ChangeSupersawShape extends ChangeInstrumentSlider {
 }
 
 export class ChangePitchShift extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.pitchShift = newValue;
 		doc.notifier.changed();
@@ -122,7 +122,7 @@ export class ChangePitchShift extends ChangeInstrumentSlider {
 }
 
 export class ChangeDetune extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.detune = newValue + Config.detuneCenter;
 		doc.notifier.changed();
@@ -136,7 +136,7 @@ export class ChangeDetune extends ChangeInstrumentSlider {
 }
 
 export class ChangeRingMod extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.ringModulation = newValue;
 		doc.notifier.changed();
@@ -150,7 +150,7 @@ export class ChangeRingMod extends ChangeInstrumentSlider {
 }
 
 export class ChangeRingModHz extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.ringModulationHz = newValue;
 		doc.notifier.changed();
@@ -164,7 +164,7 @@ export class ChangeRingModHz extends ChangeInstrumentSlider {
 }
 
 export class ChangeRingModPulseWidth extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.ringModPulseWidth = newValue;
 		doc.notifier.changed();
@@ -173,7 +173,7 @@ export class ChangeRingModPulseWidth extends ChangeInstrumentSlider {
 }
 
 export class ChangeUpperLimit extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.upperNoteLimit = newValue;
 		doc.notifier.changed();
@@ -182,7 +182,7 @@ export class ChangeUpperLimit extends ChangeInstrumentSlider {
 }
 
 export class ChangeLowerLimit extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.lowerNoteLimit = newValue;
 		doc.notifier.changed();
@@ -191,7 +191,7 @@ export class ChangeLowerLimit extends ChangeInstrumentSlider {
 }
 
 export class ChangeGranular extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.granular = newValue;
 		doc.notifier.changed();
@@ -205,7 +205,7 @@ export class ChangeGranular extends ChangeInstrumentSlider {
 }
 
 export class ChangeGrainSize extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.grainSize = newValue;
 		doc.notifier.changed();
@@ -219,7 +219,7 @@ export class ChangeGrainSize extends ChangeInstrumentSlider {
 }
 
 export class ChangeGrainAmounts extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.grainAmounts = newValue;
 		doc.notifier.changed();
@@ -228,7 +228,7 @@ export class ChangeGrainAmounts extends ChangeInstrumentSlider {
 }
 
 export class ChangeGrainRange extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.grainRange = newValue;
 		doc.notifier.changed();
@@ -237,7 +237,7 @@ export class ChangeGrainRange extends ChangeInstrumentSlider {
 }
 
 export class ChangeDistortion extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.distortion = newValue;
 		doc.notifier.changed();
@@ -251,7 +251,7 @@ export class ChangeDistortion extends ChangeInstrumentSlider {
 }
 
 export class ChangeBitcrusherFreq extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.bitcrusherFreq = newValue;
 		doc.synth.unsetMod(
@@ -265,7 +265,7 @@ export class ChangeBitcrusherFreq extends ChangeInstrumentSlider {
 }
 
 export class ChangeBitcrusherQuantization extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		doc.synth.unsetMod(
 			Config.modulators.dictionary["freq crush"].index,
@@ -279,7 +279,7 @@ export class ChangeBitcrusherQuantization extends ChangeInstrumentSlider {
 }
 
 export class ChangePhaserMix extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.phaserMix = newValue;
 		doc.notifier.changed();
@@ -288,7 +288,7 @@ export class ChangePhaserMix extends ChangeInstrumentSlider {
 }
 
 export class ChangePhaserFreq extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.phaserFreq = newValue;
 		doc.notifier.changed();
@@ -297,7 +297,7 @@ export class ChangePhaserFreq extends ChangeInstrumentSlider {
 }
 
 export class ChangePhaserFeedback extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.phaserFeedback = newValue;
 		doc.notifier.changed();
@@ -306,7 +306,7 @@ export class ChangePhaserFeedback extends ChangeInstrumentSlider {
 }
 
 export class ChangePhaserStages extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.phaserStages = newValue;
 		doc.notifier.changed();
@@ -315,7 +315,7 @@ export class ChangePhaserStages extends ChangeInstrumentSlider {
 }
 
 export class ChangeCompressorThreshold extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.compressorThreshold = newValue;
 		doc.notifier.changed();
@@ -324,7 +324,7 @@ export class ChangeCompressorThreshold extends ChangeInstrumentSlider {
 }
 
 export class ChangeCompressorRatio extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.compressorRatio = newValue;
 		doc.notifier.changed();
@@ -333,7 +333,7 @@ export class ChangeCompressorRatio extends ChangeInstrumentSlider {
 }
 
 export class ChangeCompressorAttack extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.compressorAttack = newValue;
 		doc.notifier.changed();
@@ -342,7 +342,7 @@ export class ChangeCompressorAttack extends ChangeInstrumentSlider {
 }
 
 export class ChangeCompressorRelease extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.compressorRelease = newValue;
 		doc.notifier.changed();
@@ -351,7 +351,7 @@ export class ChangeCompressorRelease extends ChangeInstrumentSlider {
 }
 
 export class ChangeCompressorSync extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.compressorSync = newValue;
 		doc.notifier.changed();
@@ -360,7 +360,7 @@ export class ChangeCompressorSync extends ChangeInstrumentSlider {
 }
 
 export class ChangeCombDelay extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.combDelay = newValue;
 		doc.notifier.changed();
@@ -369,7 +369,7 @@ export class ChangeCombDelay extends ChangeInstrumentSlider {
 }
 
 export class ChangeCombFeedback extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.combFeedback = newValue;
 		doc.notifier.changed();
@@ -378,7 +378,7 @@ export class ChangeCombFeedback extends ChangeInstrumentSlider {
 }
 
 export class ChangeCombMix extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.combMix = newValue;
 		doc.notifier.changed();
@@ -387,7 +387,7 @@ export class ChangeCombMix extends ChangeInstrumentSlider {
 }
 
 export class ChangeCombRate extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.combRate = newValue;
 		doc.notifier.changed();
@@ -396,7 +396,7 @@ export class ChangeCombRate extends ChangeInstrumentSlider {
 }
 
 export class ChangeCombDepth extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.combDepth = newValue;
 		doc.notifier.changed();
@@ -405,7 +405,7 @@ export class ChangeCombDepth extends ChangeInstrumentSlider {
 }
 
 export class ChangeStringSustain extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.stringSustain = newValue;
 		doc.synth.unsetMod(
@@ -419,7 +419,7 @@ export class ChangeStringSustain extends ChangeInstrumentSlider {
 }
 
 export class ChangeEQFilterSimpleCut extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.eqFilterSimpleCut = newValue;
 		doc.synth.unsetMod(
@@ -433,7 +433,7 @@ export class ChangeEQFilterSimpleCut extends ChangeInstrumentSlider {
 }
 
 export class ChangeEQFilterSimplePeak extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.eqFilterSimplePeak = newValue;
 		doc.synth.unsetMod(
@@ -447,7 +447,7 @@ export class ChangeEQFilterSimplePeak extends ChangeInstrumentSlider {
 }
 
 export class ChangeNoteFilterSimpleCut extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.noteFilterSimpleCut = newValue;
 		doc.synth.unsetMod(
@@ -461,7 +461,7 @@ export class ChangeNoteFilterSimpleCut extends ChangeInstrumentSlider {
 }
 
 export class ChangeNoteFilterSimplePeak extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.noteFilterSimplePeak = newValue;
 		doc.synth.unsetMod(
@@ -475,7 +475,7 @@ export class ChangeNoteFilterSimplePeak extends ChangeInstrumentSlider {
 }
 
 export class ChangeEchoDelay extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.echoDelay = newValue;
 		doc.synth.unsetMod(
@@ -489,7 +489,7 @@ export class ChangeEchoDelay extends ChangeInstrumentSlider {
 }
 
 export class ChangeEchoSustain extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.echoSustain = newValue;
 		doc.synth.unsetMod(
@@ -503,7 +503,7 @@ export class ChangeEchoSustain extends ChangeInstrumentSlider {
 }
 
 export class ChangeChorus extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.chorus = newValue;
 		doc.synth.unsetMod(
@@ -517,7 +517,7 @@ export class ChangeChorus extends ChangeInstrumentSlider {
 }
 
 export class ChangeReverb extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.reverb = newValue;
 		doc.synth.unsetMod(
@@ -532,7 +532,7 @@ export class ChangeReverb extends ChangeInstrumentSlider {
 
 export class ChangeOperatorAmplitude extends ChangeInstrumentSlider {
 	public operatorIndex: number = 0;
-	constructor(doc: SongDocument, operatorIndex: number, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, oldValue: number, newValue: number) {
 		super(doc);
 		this.operatorIndex = operatorIndex;
 		this._instrument.operators[operatorIndex].amplitude = newValue;
@@ -542,7 +542,7 @@ export class ChangeOperatorAmplitude extends ChangeInstrumentSlider {
 }
 
 export class ChangeFeedbackAmplitude extends ChangeInstrumentSlider {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc);
 		this._instrument.feedbackAmplitude = newValue;
 		doc.notifier.changed();
@@ -551,7 +551,7 @@ export class ChangeFeedbackAmplitude extends ChangeInstrumentSlider {
 }
 
 export class ChangePerEnvelopeSpeed extends IndexableChange {
-	constructor(doc: SongDocument, oldSpeed: number, speed: number, index: number) {
+	constructor(doc: SongDocLike, oldSpeed: number, speed: number, index: number) {
 		super(index, doc);
 		this._instrument.envelopes[index].perEnvelopeSpeed = speed;
 		doc.synth.unsetMod(
@@ -565,7 +565,7 @@ export class ChangePerEnvelopeSpeed extends IndexableChange {
 }
 
 export class ChangeEnvelopeLowerBound extends IndexableChange {
-	constructor(doc: SongDocument, oldBound: number, bound: number, index: number) {
+	constructor(doc: SongDocLike, oldBound: number, bound: number, index: number) {
 		super(index, doc);
 		bound =
 			bound > Config.perEnvelopeBoundMax
@@ -587,7 +587,7 @@ export class ChangeEnvelopeLowerBound extends IndexableChange {
 }
 
 export class ChangeEnvelopeUpperBound extends IndexableChange {
-	constructor(doc: SongDocument, oldBound: number, bound: number, index: number) {
+	constructor(doc: SongDocLike, oldBound: number, bound: number, index: number) {
 		super(index, doc);
 		bound =
 			bound > Config.perEnvelopeBoundMax

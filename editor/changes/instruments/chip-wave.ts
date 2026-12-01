@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import { Config } from "../../../synth/synth-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeChipWave extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWave !== newValue) {
@@ -33,7 +33,7 @@ export class ChangeChipWave extends Change {
 }
 
 export class ChangeChipWaveUseAdvancedLoopControls extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.isUsingAdvancedLoopControls !== newValue) {
@@ -52,7 +52,7 @@ export class ChangeChipWaveUseAdvancedLoopControls extends Change {
 }
 
 export class ChangeChipWaveLoopMode extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWaveLoopMode !== newValue) {
@@ -66,7 +66,7 @@ export class ChangeChipWaveLoopMode extends Change {
 }
 
 export class ChangeChipWaveLoopStart extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWaveLoopStart !== newValue) {
@@ -80,7 +80,7 @@ export class ChangeChipWaveLoopStart extends Change {
 }
 
 export class ChangeChipWaveLoopEnd extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWaveLoopEnd !== newValue) {
@@ -98,7 +98,7 @@ export class ChangeChipWaveLoopEnd extends Change {
 }
 
 export class ChangeChipWaveStartOffset extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWaveStartOffset !== newValue) {
@@ -112,7 +112,7 @@ export class ChangeChipWaveStartOffset extends Change {
 }
 
 export class ChangeChipWavePlayBackwards extends Change {
-	constructor(doc: SongDocument, newValue: boolean) {
+	constructor(doc: SongDocLike, newValue: boolean) {
 		super();
 		const instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipWavePlayBackwards !== newValue) {
@@ -127,7 +127,7 @@ export class ChangeChipWavePlayBackwards extends Change {
 // advloop addition
 
 export class ChangeNoiseWave extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (instrument.chipNoise !== newValue) {

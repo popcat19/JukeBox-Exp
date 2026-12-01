@@ -22,7 +22,7 @@ import {
 import { tagInstrumentWithModule } from "../../synth/socket/instrument-tagging";
 import { Config, type Dictionary } from "../../synth/synth-config";
 import { Change, ChangeGroup, ChangeSequence, UndoableChange } from "../core/change";
-import type { SongDocument } from "../song-document";
+import type { SongDocLike } from "../core/song-doc-like";
 import {
 	discardInvalidPatternInstruments,
 	patternsContainSameInstruments,
@@ -31,7 +31,7 @@ import {
 } from "./util";
 
 export class ChangeMoveAndOverflowNotes extends ChangeGroup {
-	constructor(doc: SongDocument, newBeatsPerBar: number, partsToMove: number) {
+	constructor(doc: SongDocLike, newBeatsPerBar: number, partsToMove: number) {
 		super();
 
 		const pitchChannels: Channel[] = [];
@@ -139,7 +139,7 @@ class ChangePins extends UndoableChange {
 	protected _oldContinuesLastPattern: boolean;
 	protected _newContinuesLastPattern: boolean;
 	constructor(
-		protected _doc: SongDocument | null,
+		protected _doc: SongDocLike | null,
 		protected _note: Note,
 	) {
 		super(false);
@@ -209,12 +209,12 @@ class ChangePins extends UndoableChange {
 }
 
 export class ChangePitchAdded extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _note: Note;
 	private _pitch: number;
 	private _index: number;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		note: Note,
 		pitch: number,
 		index: number,
@@ -242,7 +242,7 @@ export class ChangePitchAdded extends UndoableChange {
 
 export class ChangePatternNumbers extends Change {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		value: number,
 		startBar: number,
 		startChannel: number,
@@ -280,7 +280,7 @@ export class ChangePatternNumbers extends Change {
 }
 
 export class ChangePatternsPerChannel extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		if (doc.song.patternsPerChannel !== newValue) {
 			for (let i: number = 0; i < doc.song.getChannelCount(); i++) {
@@ -302,7 +302,7 @@ export class ChangePatternsPerChannel extends Change {
 }
 
 export class ChangeEnsurePatternExists extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _bar: number;
 	private _channelIndex: number;
 	private _patternIndex: number;
@@ -312,7 +312,7 @@ export class ChangeEnsurePatternExists extends UndoableChange {
 	private _oldPatternInstruments: number[] | null = null;
 	private _newPatternInstruments: number[];
 
-	constructor(doc: SongDocument, channelIndex: number, bar: number) {
+	constructor(doc: SongDocLike, channelIndex: number, bar: number) {
 		super(false);
 		const song: Song = doc.song;
 		if (song.channels[channelIndex].bars[bar] !== 0) return;
@@ -411,7 +411,7 @@ export class ChangeEnsurePatternExists extends UndoableChange {
 
 export class ChangePinTime extends ChangePins {
 	constructor(
-		doc: SongDocument | null,
+		doc: SongDocLike | null,
 		note: Note,
 		pinIndex: number,
 		shiftedTime: number,
@@ -461,7 +461,7 @@ export class ChangePinTime extends ChangePins {
 
 export class ChangePitchBend extends ChangePins {
 	constructor(
-		doc: SongDocument | null,
+		doc: SongDocLike | null,
 		note: Note,
 		bendStart: number,
 		bendEnd: number,
@@ -545,7 +545,7 @@ export class ChangePitchBend extends ChangePins {
 }
 
 export class ChangePatternRhythm extends ChangeSequence {
-	constructor(doc: SongDocument, pattern: Pattern) {
+	constructor(doc: SongDocLike, pattern: Pattern) {
 		super();
 		const minDivision: number =
 			Config.partsPerBeat / Config.rhythms[doc.song.rhythm].stepsPerBeat;
@@ -584,7 +584,7 @@ export class ChangePatternRhythm extends ChangeSequence {
 }
 
 export class ChangeRhythmNote extends ChangePins {
-	constructor(doc: SongDocument | null, note: Note, changeRhythm: (oldTime: number) => number) {
+	constructor(doc: SongDocLike | null, note: Note, changeRhythm: (oldTime: number) => number) {
 		super(doc, note);
 
 		for (const oldPin of this._oldPins) {
@@ -602,7 +602,7 @@ export class ChangeRhythmNote extends ChangePins {
 }
 
 export class ChangeMoveNotesSideways extends ChangeGroup {
-	constructor(doc: SongDocument, beatsToMove: number, strategy: string) {
+	constructor(doc: SongDocLike, beatsToMove: number, strategy: string) {
 		super();
 		let partsToMove: number = Math.round(
 			(beatsToMove % doc.song.beatsPerBar) * Config.partsPerBeat,
@@ -696,7 +696,7 @@ export class ChangeMoveNotesSideways extends ChangeGroup {
 }
 
 export class ChangeScale extends ChangeGroup {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		if (doc.song.scale !== newValue) {
 			doc.song.scale = newValue;
@@ -707,7 +707,7 @@ export class ChangeScale extends ChangeGroup {
 }
 
 export class ChangeDetectKey extends ChangeGroup {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const song: Song = doc.song;
 		const basePitch: number = Config.keys[song.key].basePitch;
@@ -780,7 +780,7 @@ export class ChangeDetectKey extends ChangeGroup {
 }
 
 export class ChangeValidateTrackSelection extends Change {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const channelIndex: number = Math.min(doc.channel, doc.song.getChannelCount() - 1);
 		const bar: number = Math.max(0, Math.min(doc.song.barCount - 1, doc.bar));
@@ -796,7 +796,7 @@ export class ChangeValidateTrackSelection extends Change {
 
 export class ChangeReplacePatterns extends ChangeGroup {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		pitchChannels: Channel[],
 		noiseChannels: Channel[],
 		modChannels: Channel[],
@@ -977,7 +977,7 @@ export function removeDuplicatePatterns(channels: Channel[]): void {
 }
 
 export class ChangeCleanChannelPatterns extends Change {
-	constructor(doc: SongDocument, channelIndex: number) {
+	constructor(doc: SongDocLike, channelIndex: number) {
 		super();
 		const channel: Channel = doc.song.channels[channelIndex];
 		const patternsPerChannel: number = doc.song.patternsPerChannel;
@@ -997,7 +997,7 @@ export class ChangeCleanChannelPatterns extends Change {
 }
 
 export class ChangeCleanChannelInstruments extends Change {
-	constructor(doc: SongDocument, channelIndex: number) {
+	constructor(doc: SongDocLike, channelIndex: number) {
 		super();
 		const channel: Channel = doc.song.channels[channelIndex];
 		const maxInstruments: number = doc.song.getMaxInstrumentsPerChannel();
@@ -1117,12 +1117,12 @@ export class ChangeCleanChannelInstruments extends Change {
 }
 
 export class ChangeNoteAdded extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _pattern: Pattern;
 	private _note: Note;
 	private _index: number;
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		pattern: Pattern,
 		note: Note,
 		index: number,
@@ -1149,7 +1149,7 @@ export class ChangeNoteAdded extends UndoableChange {
 }
 
 export class ChangeNoteLength extends ChangePins {
-	constructor(doc: SongDocument | null, note: Note, truncStart: number, truncEnd: number) {
+	constructor(doc: SongDocLike | null, note: Note, truncStart: number, truncEnd: number) {
 		super(doc, note);
 		const continuesLastPattern: boolean =
 			(this._oldStart < 0 || note.continuesLastPattern) && truncStart === 0;
@@ -1195,7 +1195,7 @@ export class ChangeNoteLength extends ChangePins {
 
 export class ChangeNoteTruncate extends ChangeSequence {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		pattern: Pattern,
 		start: number,
 		end: number,
@@ -1264,7 +1264,7 @@ export class ChangeNoteTruncate extends ChangeSequence {
 }
 
 class ChangeSplitNotesAtSelection extends ChangeSequence {
-	constructor(doc: SongDocument, pattern: Pattern) {
+	constructor(doc: SongDocLike, pattern: Pattern) {
 		super();
 		let i: number = 0;
 		while (i < pattern.notes.length) {
@@ -1310,7 +1310,7 @@ class ChangeSplitNotesAtSelection extends ChangeSequence {
 }
 
 class ChangeTransposeNote extends UndoableChange {
-	protected _doc: SongDocument;
+	protected _doc: SongDocLike;
 	protected _note: Note;
 	protected _oldStart: number;
 	protected _newStart: number;
@@ -1321,7 +1321,7 @@ class ChangeTransposeNote extends UndoableChange {
 	protected _oldPitches: number[];
 	protected _newPitches: number[];
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		channelIndex: number,
 		note: Note,
 		upward: boolean,
@@ -1466,7 +1466,7 @@ class ChangeTransposeNote extends UndoableChange {
 
 export class ChangeTranspose extends ChangeSequence {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		channelIndex: number,
 		pattern: Pattern,
 		upward: boolean,
@@ -1493,7 +1493,7 @@ export class ChangeTranspose extends ChangeSequence {
 }
 
 export class ChangeTrackSelection extends Change {
-	constructor(doc: SongDocument, newX0: number, newX1: number, newY0: number, newY1: number) {
+	constructor(doc: SongDocLike, newX0: number, newX1: number, newY0: number, newY1: number) {
 		super();
 		doc.selection.boxSelectionX0 = newX0;
 		doc.selection.boxSelectionX1 = newX1;
@@ -1505,7 +1505,7 @@ export class ChangeTrackSelection extends Change {
 }
 
 export class ChangePatternSelection extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _oldStart: number;
 	private _oldEnd: number;
 	private _oldActive: boolean;
@@ -1513,7 +1513,7 @@ export class ChangePatternSelection extends UndoableChange {
 	private _newEnd: number;
 	private _newActive: boolean;
 
-	constructor(doc: SongDocument, newStart: number, newEnd: number) {
+	constructor(doc: SongDocLike, newStart: number, newEnd: number) {
 		super(false);
 		this._doc = doc;
 		this._oldStart = doc.selection.patternSelectionStart;
@@ -1543,7 +1543,7 @@ export class ChangePatternSelection extends UndoableChange {
 
 export class ChangeDragSelectedNotes extends ChangeSequence {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		channelIndex: number,
 		pattern: Pattern,
 		parts: number,
@@ -1654,7 +1654,7 @@ export class ChangeHoldingModRecording extends Change {
 	public storedValues: number[] | null;
 	public storedSlider: ModRecordingSlider | null;
 	constructor(
-		_doc: SongDocument,
+		_doc: SongDocLike,
 		storedChange: Change | null,
 		storedValues: number[] | null,
 		slider: ModRecordingSlider | null,
@@ -1669,7 +1669,7 @@ export class ChangeHoldingModRecording extends Change {
 
 export class ChangeDuplicateSelectedReusedPatterns extends ChangeGroup {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		barStart: number,
 		barWidth: number,
 		channelStart: number,
@@ -1744,7 +1744,7 @@ export class ChangeDuplicateSelectedReusedPatterns extends ChangeGroup {
 }
 
 export class ChangePatternScale extends Change {
-	constructor(doc: SongDocument, pattern: Pattern, scaleMap: number[]) {
+	constructor(doc: SongDocLike, pattern: Pattern, scaleMap: number[]) {
 		super();
 		if (doc.selection.patternSelectionActive) {
 			new ChangeSplitNotesAtSelection(doc, pattern);
@@ -1813,12 +1813,12 @@ export class ChangePatternScale extends Change {
 }
 
 export class ChangeSizeBend extends UndoableChange {
-	private _doc: SongDocument;
+	private _doc: SongDocLike;
 	private _note: Note;
 	private _oldPins: NotePin[];
 	private _newPins: NotePin[];
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		note: Note,
 		bendPart: number,
 		bendSize: number,
@@ -1875,7 +1875,7 @@ export class ChangeSizeBend extends UndoableChange {
 
 export class ChangePaste extends ChangeGroup {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		pattern: Pattern,
 		// biome-ignore lint/suspicious/noExplicitAny: notes from clipboard data
 		notes: any[],
@@ -1949,7 +1949,7 @@ export class ChangePaste extends ChangeGroup {
 
 export class ChangePasteInstrument extends ChangeGroup {
 	// biome-ignore lint/suspicious/noExplicitAny: instrumentCopy is JSON object
-	constructor(doc: SongDocument, instrument: Instrument, instrumentCopy: any) {
+	constructor(doc: SongDocLike, instrument: Instrument, instrumentCopy: any) {
 		super();
 		instrument.fromJsonObject(
 			instrumentCopy,
@@ -1966,7 +1966,7 @@ export class ChangePasteInstrument extends ChangeGroup {
 
 export class ChangeAppendInstrument extends ChangeGroup {
 	// biome-ignore lint/suspicious/noExplicitAny: instrument is JSON data
-	constructor(doc: SongDocument, channel: Channel, instrument: any) {
+	constructor(doc: SongDocLike, channel: Channel, instrument: any) {
 		super();
 		const newInstrument: Instrument = new Instrument(instrument.isDrum, instrument.isMod);
 		newInstrument.fromJsonObject(instrument, instrument.isDrum, instrument.isMod, false, false);
@@ -1978,7 +1978,7 @@ export class ChangeAppendInstrument extends ChangeGroup {
 }
 
 export class ChangeSetPatternInstruments extends Change {
-	constructor(doc: SongDocument, channelIndex: number, instruments: number[], pattern: Pattern) {
+	constructor(doc: SongDocLike, channelIndex: number, instruments: number[], pattern: Pattern) {
 		super();
 		if (!patternsContainSameInstruments(instruments, pattern.instruments)) {
 			pattern.instruments.length = 0;

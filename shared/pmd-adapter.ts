@@ -10,8 +10,44 @@
 import { maxOklchChroma, rgbToHex } from "./color-utils";
 import type { Base16Palette, PMDVariables } from "./pmd";
 import { generatePalette, getPMD } from "./pmd";
-import { safeOklchToRgb } from "./pmd/color";
+import { type RGB, safeOklchToRgb } from "./pmd/color";
 import { composite } from "./pmd/variables";
+
+export interface PMDColorSwatch {
+	readonly rgb: RGB;
+	readonly packed: number;
+	readonly hex: string;
+}
+
+export interface PMDChannelColorSet {
+	readonly primaryNote: PMDColorSwatch;
+	readonly primaryChannel: PMDColorSwatch;
+	readonly secondaryNote: PMDColorSwatch;
+	readonly secondaryChannel: PMDColorSwatch;
+}
+
+export interface PMDNumericChannelColors {
+	readonly pitch: readonly PMDChannelColorSet[];
+	readonly noise: readonly PMDChannelColorSet[];
+	readonly mod: readonly PMDChannelColorSet[];
+}
+
+export interface PMDNumericPalette {
+	readonly base16: Base16Palette;
+	readonly isLight: boolean;
+	readonly packed: Readonly<Record<string, number>>;
+	readonly tonic: PMDColorSwatch;
+	readonly fifthNote: PMDColorSwatch;
+	readonly channels: PMDNumericChannelColors;
+}
+
+export function packRgb(rgb: RGB): number {
+	return ((rgb.r & 0xff) << 16) | ((rgb.g & 0xff) << 8) | (rgb.b & 0xff);
+}
+
+function makeSwatch(rgb: RGB): PMDColorSwatch {
+	return { rgb, packed: packRgb(rgb), hex: rgbToHex(rgb) };
+}
 
 export function pmdGenerateColors(
 	hue: number,
@@ -179,28 +215,21 @@ function spreadHues(n: number, anchorHue: number): number[] {
 	return hues;
 }
 
-function applyChannelColors(root: HTMLElement, pmd: PMDVariables, palette: Base16Palette): void {
-	const set = (name: string, value: string) => {
-		root.style.setProperty(name, value);
-	};
+const PITCH_CHANNEL_COUNT = 10;
+const NOISE_CHANNEL_COUNT = 4;
+const MOD_CHANNEL_COUNT = 4;
 
-	const pitchNames = [
-		"pitch1",
-		"pitch2",
-		"pitch3",
-		"pitch4",
-		"pitch5",
-		"pitch6",
-		"pitch7",
-		"pitch8",
-		"pitch9",
-		"pitch10",
-	];
-	const noiseNames = ["noise1", "noise2", "noise3", "noise4"];
-	const modNames = ["mod1", "mod2", "mod3", "mod4"];
+export function computePMDChannelColors(
+	pmd: PMDVariables,
+	palette: Base16Palette,
+	counts: { pitch?: number; noise?: number; mod?: number } = {},
+): PMDNumericChannelColors {
+	const pitchCount = counts.pitch ?? PITCH_CHANNEL_COUNT;
+	const noiseCount = counts.noise ?? NOISE_CHANNEL_COUNT;
+	const modCount = counts.mod ?? MOD_CHANNEL_COUNT;
 
 	const primaryHue = palette.base0D?.hue ?? 260;
-	const pitchHues = spreadHues(pitchNames.length, primaryHue);
+	const pitchHues = spreadHues(pitchCount, primaryHue);
 
 	// Reserve fixed PMD accent slots for noise and mod channels.
 	const noiseHue = palette.base09?.hue ?? (primaryHue + 290) % 360;
@@ -210,10 +239,6 @@ function applyChannelColors(root: HTMLElement, pmd: PMDVariables, palette: Base1
 	const modL = pmd["64x"].l;
 	const modC = pmd["64x"].c;
 
-	function hexAt(l: number, c: number, h: number): string {
-		return rgbToHex(safeOklchToRgb(l, c, h));
-	}
-
 	// Boost chroma toward 75% of sRGB gamut maximum, but never drop
 	// below the PMD default chroma.
 	function boostC(defaultC: number, l: number, h: number): number {
@@ -222,36 +247,104 @@ function applyChannelColors(root: HTMLElement, pmd: PMDVariables, palette: Base1
 		return Math.max(defaultC, target);
 	}
 
-	function hc(l: number, defaultC: number, h: number): string {
-		return hexAt(l, boostC(defaultC, l, h), h);
+	function swatchAt(l: number, defaultC: number, h: number): PMDColorSwatch {
+		return makeSwatch(safeOklchToRgb(l, boostC(defaultC, l, h), h));
 	}
 
-	pitchNames.forEach((name, i) => {
-		const h = pitchHues[i];
-		set(`--${name}-primary-note`, hc(pmd["88x"].l, pmd["88x"].c, h));
-		set(`--${name}-primary-channel`, hc(pmd["80x"].l, pmd["80x"].c, h));
-		set(`--${name}-secondary-note`, hc(pmd["64x"].l, pmd["64x"].c, h));
+	const pitch: PMDChannelColorSet[] = pitchHues.map((h) => ({
+		primaryNote: swatchAt(pmd["88x"].l, pmd["88x"].c, h),
+		primaryChannel: swatchAt(pmd["80x"].l, pmd["80x"].c, h),
+		secondaryNote: swatchAt(pmd["64x"].l, pmd["64x"].c, h),
 		// Dim channel color: use a fixed L=0.32 baseline so the dim
 		// variant stays visible against both dark and light scheme
 		// backgrounds. PMD's 4x variant flips to L=0.92 in light mode,
 		// which would make the dim channel indistinguishable from the
 		// page background. Forcing L=0.32 keeps the dim color uniform
 		// across schemes at the cost of a tiny tier inconsistency.
-		set(`--${name}-secondary-channel`, hc(0.32, pmd["64x"].c, h));
+		secondaryChannel: swatchAt(0.32, pmd["64x"].c, h),
+	}));
+
+	const noiseSet: PMDChannelColorSet = {
+		primaryNote: swatchAt(noiseL, noiseC, noiseHue),
+		primaryChannel: swatchAt(noiseL, noiseC * 0.6, noiseHue),
+		secondaryNote: swatchAt(noiseL, noiseC * 0.5, noiseHue),
+		secondaryChannel: swatchAt(0.32, noiseC * 0.4, noiseHue),
+	};
+	const noise: PMDChannelColorSet[] = Array.from({ length: noiseCount }, () => noiseSet);
+
+	const modSet: PMDChannelColorSet = {
+		primaryNote: swatchAt(modL, modC, modHue),
+		primaryChannel: swatchAt(modL, modC * 0.6, modHue),
+		secondaryNote: swatchAt(modL, modC * 0.5, modHue),
+		secondaryChannel: swatchAt(0.32, modC * 0.4, modHue),
+	};
+	const mod: PMDChannelColorSet[] = Array.from({ length: modCount }, () => modSet);
+
+	return { pitch, noise, mod };
+}
+
+export function pmdGenerateNumericPalette(
+	hue: number = DEFAULT_HUE,
+	isDark: boolean = true,
+	lockHue: boolean = false,
+	lockValue: number = 0,
+): PMDNumericPalette {
+	const base16 = pmdGenerateColors(hue, isDark, lockHue, lockValue);
+	const isLight =
+		base16.base00?.rgb !== undefined &&
+		(0.299 * base16.base00.rgb.r + 0.587 * base16.base00.rgb.g + 0.114 * base16.base00.rgb.b) /
+			255 >
+			0.5;
+	const { pmd } = getPMD(!isLight);
+	const primaryHue = base16.base0D?.hue ?? 260;
+	const surface = composite(pmd["8x"], pmd["80x"], 0.08);
+	const dimL = surface.l;
+	const dimC = surface.c * 1.5;
+
+	const packed: Record<string, number> = {};
+	for (const [key, color] of Object.entries(base16)) {
+		packed[key] = packRgb(color.rgb);
+	}
+
+	return {
+		base16,
+		isLight,
+		packed,
+		tonic: makeSwatch(safeOklchToRgb(dimL, dimC, (primaryHue + 290 + 360) % 360)),
+		fifthNote: makeSwatch(safeOklchToRgb(dimL, dimC, (primaryHue + 360) % 360)),
+		channels: computePMDChannelColors(pmd, base16),
+	};
+}
+
+function applyChannelColors(root: HTMLElement, pmd: PMDVariables, palette: Base16Palette): void {
+	const set = (name: string, value: string) => {
+		root.style.setProperty(name, value);
+	};
+
+	const channelColors = computePMDChannelColors(pmd, palette);
+
+	channelColors.pitch.forEach((colors, i) => {
+		const name = `pitch${i + 1}`;
+		set(`--${name}-primary-note`, colors.primaryNote.hex);
+		set(`--${name}-primary-channel`, colors.primaryChannel.hex);
+		set(`--${name}-secondary-note`, colors.secondaryNote.hex);
+		set(`--${name}-secondary-channel`, colors.secondaryChannel.hex);
 	});
 
-	noiseNames.forEach((name) => {
-		set(`--${name}-primary-note`, hc(noiseL, noiseC, noiseHue));
-		set(`--${name}-primary-channel`, hc(noiseL, noiseC * 0.6, noiseHue));
-		set(`--${name}-secondary-note`, hc(noiseL, noiseC * 0.5, noiseHue));
-		set(`--${name}-secondary-channel`, hc(0.32, noiseC * 0.4, noiseHue));
+	channelColors.noise.forEach((colors, i) => {
+		const name = `noise${i + 1}`;
+		set(`--${name}-primary-note`, colors.primaryNote.hex);
+		set(`--${name}-primary-channel`, colors.primaryChannel.hex);
+		set(`--${name}-secondary-note`, colors.secondaryNote.hex);
+		set(`--${name}-secondary-channel`, colors.secondaryChannel.hex);
 	});
 
-	modNames.forEach((name) => {
-		set(`--${name}-primary-note`, hc(modL, modC, modHue));
-		set(`--${name}-primary-channel`, hc(modL, modC * 0.6, modHue));
-		set(`--${name}-secondary-note`, hc(modL, modC * 0.5, modHue));
-		set(`--${name}-secondary-channel`, hc(0.32, modC * 0.4, modHue));
+	channelColors.mod.forEach((colors, i) => {
+		const name = `mod${i + 1}`;
+		set(`--${name}-primary-note`, colors.primaryNote.hex);
+		set(`--${name}-primary-channel`, colors.primaryChannel.hex);
+		set(`--${name}-secondary-note`, colors.secondaryNote.hex);
+		set(`--${name}-secondary-channel`, colors.secondaryChannel.hex);
 	});
 }
 

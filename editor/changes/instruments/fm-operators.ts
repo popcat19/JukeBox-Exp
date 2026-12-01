@@ -7,10 +7,10 @@
 
 import type { Instrument } from "../../../synth";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeAlgorithm extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.algorithm;
@@ -24,7 +24,7 @@ export class ChangeAlgorithm extends Change {
 }
 
 export class ChangeFeedbackType extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.feedbackType;
@@ -38,7 +38,7 @@ export class ChangeFeedbackType extends Change {
 }
 
 export class ChangeOpl3Algorithm extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.opl3Algorithm;
@@ -52,7 +52,7 @@ export class ChangeOpl3Algorithm extends Change {
 }
 
 export class Change6OpAlgorithm extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.algorithm6Op;
@@ -69,7 +69,7 @@ export class Change6OpAlgorithm extends Change {
 }
 
 export class Change6OpFeedbackType extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.feedbackType6Op;
@@ -86,7 +86,7 @@ export class Change6OpFeedbackType extends Change {
 }
 
 export class ChangeOperatorWaveform extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].waveform;
@@ -100,7 +100,7 @@ export class ChangeOperatorWaveform extends Change {
 }
 
 export class ChangeOperatorPulseWidth extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, oldValue: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		instrument.operators[operatorIndex].pulseWidth = newValue;
@@ -113,7 +113,7 @@ export class ChangeOperatorPulseWidth extends Change {
 }
 
 export class ChangeOperatorFrequency extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].frequency;
@@ -127,7 +127,7 @@ export class ChangeOperatorFrequency extends Change {
 }
 
 export class ChangeOperatorAttack extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].attack;
@@ -141,7 +141,7 @@ export class ChangeOperatorAttack extends Change {
 }
 
 export class ChangeOperatorDecay extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].decay;
@@ -155,7 +155,7 @@ export class ChangeOperatorDecay extends Change {
 }
 
 export class ChangeOperatorSustain extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].sustain;
@@ -169,7 +169,7 @@ export class ChangeOperatorSustain extends Change {
 }
 
 export class ChangeOperatorRelease extends Change {
-	constructor(doc: SongDocument, operatorIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, operatorIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.operators[operatorIndex].release;

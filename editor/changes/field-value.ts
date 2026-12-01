@@ -10,7 +10,7 @@
 // Copyright (c) 2012-2022 John Nesky and contributing authors, distributed under the MIT license, see accompanying the LICENSE.md file.
 
 import { Change } from "../core/change";
-import type { SongDocument } from "../song-document";
+import type { SongDocLike } from "../core/song-doc-like";
 
 export interface FieldValueOptions<T> {
 	/** Target object to set property on (e.g., doc.song, doc.getCurrentInstrumentObj()) */
@@ -37,7 +37,7 @@ export interface FieldValueOptions<T> {
 }
 
 export class ChangeFieldValue<T> extends Change {
-	constructor(doc: SongDocument, options: FieldValueOptions<T>) {
+	constructor(doc: SongDocLike, options: FieldValueOptions<T>) {
 		super();
 		let value = options.newValue;
 

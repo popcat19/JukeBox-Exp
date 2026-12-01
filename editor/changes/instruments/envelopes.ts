@@ -8,10 +8,10 @@
 import type { Instrument } from "../../../synth";
 import { Config } from "../../../synth/synth-config";
 import { Change } from "../../core/change";
-import type { SongDocument } from "../../song-document";
+import type { SongDocLike } from "../../core/song-doc-like";
 
 export class ChangeAddEnvelope extends Change {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		instrument.addEnvelope(
@@ -32,7 +32,7 @@ export class ChangeAddEnvelope extends Change {
 }
 
 export class ChangeRemoveEnvelope extends Change {
-	constructor(doc: SongDocument, index: number) {
+	constructor(doc: SongDocLike, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		instrument.envelopeCount--;
@@ -62,7 +62,7 @@ export class ChangeRemoveEnvelope extends Change {
 }
 
 export class ChangeSetEnvelopeTarget extends Change {
-	constructor(doc: SongDocument, envelopeIndex: number, target: number, targetIndex: number) {
+	constructor(doc: SongDocLike, envelopeIndex: number, target: number, targetIndex: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldTarget: number = instrument.envelopes[envelopeIndex].target;
@@ -78,7 +78,7 @@ export class ChangeSetEnvelopeTarget extends Change {
 }
 
 export class ChangeSetEnvelopeType extends Change {
-	constructor(doc: SongDocument, envelopeIndex: number, newValue: number) {
+	constructor(doc: SongDocLike, envelopeIndex: number, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: number = instrument.envelopes[envelopeIndex].envelope;
@@ -96,7 +96,7 @@ export class ChangeSetEnvelopeType extends Change {
 }
 
 export class ChangeEnvelopePitchStart extends Change {
-	constructor(doc: SongDocument, startNote: number, index: number) {
+	constructor(doc: SongDocLike, startNote: number, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldStartNote: number = instrument.envelopes[index].pitchEnvelopeStart;
@@ -110,7 +110,7 @@ export class ChangeEnvelopePitchStart extends Change {
 }
 
 export class ChangeEnvelopePitchEnd extends Change {
-	constructor(doc: SongDocument, endNote: number, index: number) {
+	constructor(doc: SongDocLike, endNote: number, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldEndNote: number = instrument.envelopes[index].pitchEnvelopeEnd;
@@ -124,7 +124,7 @@ export class ChangeEnvelopePitchEnd extends Change {
 }
 
 export class ChangeEnvelopeInverse extends Change {
-	constructor(doc: SongDocument, value: boolean, index: number) {
+	constructor(doc: SongDocLike, value: boolean, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue: boolean = instrument.envelopes[index].inverse;
@@ -138,7 +138,7 @@ export class ChangeEnvelopeInverse extends Change {
 }
 
 export class ChangeDiscreteEnvelope extends Change {
-	constructor(doc: SongDocument, newValue: boolean, index: number) {
+	constructor(doc: SongDocLike, newValue: boolean, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldValue = instrument.envelopes[index].discrete;
@@ -153,7 +153,7 @@ export class ChangeDiscreteEnvelope extends Change {
 }
 
 export class ChangeRandomEnvelopeSteps extends Change {
-	constructor(doc: SongDocument, steps: number, index: number) {
+	constructor(doc: SongDocLike, steps: number, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldSteps: number = instrument.envelopes[index].steps;
@@ -173,7 +173,7 @@ export class ChangeRandomEnvelopeSteps extends Change {
 }
 
 export class ChangeRandomEnvelopeSeed extends Change {
-	constructor(doc: SongDocument, seed: number, index: number) {
+	constructor(doc: SongDocLike, seed: number, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldSeed: number = instrument.envelopes[index].seed;
@@ -193,7 +193,7 @@ export class ChangeRandomEnvelopeSeed extends Change {
 }
 
 export class PasteEnvelope extends Change {
-	constructor(doc: SongDocument, envelope: Record<string, unknown>, index: number) {
+	constructor(doc: SongDocLike, envelope: Record<string, unknown>, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		instrument.envelopes[index].fromJsonObject(envelope, "slarmoosbox");
@@ -205,7 +205,7 @@ export class PasteEnvelope extends Change {
 }
 
 export class ChangeSetEnvelopeWaveform extends Change {
-	constructor(doc: SongDocument, waveform: number, index: number) {
+	constructor(doc: SongDocLike, waveform: number, index: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		const oldWaveform: number = instrument.envelopes[index].waveform;
@@ -219,7 +219,7 @@ export class ChangeSetEnvelopeWaveform extends Change {
 	}
 }
 export class ChangeRingModChipWave extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (instrument.ringModWaveformIndex !== newValue) {

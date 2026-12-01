@@ -23,8 +23,8 @@ import {
 	type PresetCategory,
 } from "../config/editor-config";
 import { Change, ChangeGroup, ChangeSequence } from "../core/change";
+import type { SongDocLike } from "../core/song-doc-like";
 import { createCustomSampleHandler, decodeEditorSong } from "../song-custom-samples";
-import type { SongDocument } from "../song-document";
 import { ChangeFieldValue } from "./field-value";
 import { ChangeToggleEffects } from "./instruments";
 import {
@@ -53,7 +53,7 @@ function presetMatchesFilter(preset: Preset, isNoise: boolean, tagList: string[]
 }
 
 export class ChangeBarCount extends Change {
-	constructor(doc: SongDocument, newValue: number, atBeginning: boolean) {
+	constructor(doc: SongDocLike, newValue: number, atBeginning: boolean) {
 		super();
 		if (doc.song.barCount !== newValue) {
 			for (const channel of doc.song.channels) {
@@ -92,7 +92,7 @@ export class ChangeBarCount extends Change {
 }
 
 export class ChangeInsertBars extends Change {
-	constructor(doc: SongDocument, start: number, count: number) {
+	constructor(doc: SongDocLike, start: number, count: number) {
 		super();
 
 		const newLength: number = Math.min(Config.barCountMax, doc.song.barCount + count);
@@ -120,7 +120,7 @@ export class ChangeInsertBars extends Change {
 }
 
 export class ChangeDeleteBars extends Change {
-	constructor(doc: SongDocument, start: number, count: number) {
+	constructor(doc: SongDocLike, start: number, count: number) {
 		super();
 
 		for (const channel of doc.song.channels) {
@@ -149,7 +149,7 @@ export class ChangeDeleteBars extends Change {
 
 export class ChangeLimiterSettings extends Change {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		limitRatio: number,
 		compressionRatio: number,
 		limitThreshold: number,
@@ -177,7 +177,7 @@ export class ChangeLimiterSettings extends Change {
 }
 
 export class ChangeChannelOrder extends Change {
-	constructor(doc: SongDocument, selectionMin: number, selectionMax: number, offset: number) {
+	constructor(doc: SongDocLike, selectionMin: number, selectionMax: number, offset: number) {
 		super();
 		// Change the order of two channels by swapping.
 		doc.song.channels.splice(
@@ -222,7 +222,7 @@ export class ChangeChannelOrder extends Change {
 }
 
 export class ChangeCustomScale extends Change {
-	constructor(doc: SongDocument, flags: boolean[]) {
+	constructor(doc: SongDocLike, flags: boolean[]) {
 		super();
 
 		for (let i: number = 0; i < Config.pitchesPerOctave; i++) {
@@ -236,7 +236,7 @@ export class ChangeCustomScale extends Change {
 
 export class ChangeChannelCount extends Change {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		newPitchChannelCount: number,
 		newNoiseChannelCount: number,
 		newModChannelCount: number,
@@ -378,7 +378,7 @@ export class ChangeChannelCount extends Change {
 }
 
 export class ChangeAddChannel extends ChangeGroup {
-	constructor(doc: SongDocument, index: number, isNoise: boolean, isMod: boolean) {
+	constructor(doc: SongDocLike, index: number, isNoise: boolean, isMod: boolean) {
 		super();
 		const newPitchChannelCount: number =
 			doc.song.pitchChannelCount + (isNoise || isMod ? 0 : 1);
@@ -415,7 +415,7 @@ export class ChangeAddChannel extends ChangeGroup {
 }
 
 export class ChangeCloneChannel extends ChangeGroup {
-	constructor(doc: SongDocument, sourceIndex: number) {
+	constructor(doc: SongDocLike, sourceIndex: number) {
 		super();
 		const isNoise: boolean = doc.song.getChannelIsNoise(sourceIndex);
 		const isMod: boolean = doc.song.getChannelIsMod(sourceIndex);
@@ -488,7 +488,7 @@ export class ChangeCloneChannel extends ChangeGroup {
 }
 
 export class ChangeRemoveChannel extends ChangeGroup {
-	constructor(doc: SongDocument, minIndex: number, maxIndex: number) {
+	constructor(doc: SongDocLike, minIndex: number, maxIndex: number) {
 		super();
 
 		const oldMax: number = maxIndex;
@@ -564,7 +564,7 @@ export class ChangeRemoveChannel extends ChangeGroup {
 }
 
 export class ChangeChannelBar extends Change {
-	constructor(doc: SongDocument, newChannel: number, newBar: number, silently: boolean = false) {
+	constructor(doc: SongDocLike, newChannel: number, newBar: number, silently: boolean = false) {
 		super();
 		const oldChannel: number = doc.channel;
 		const oldBar: number = doc.bar;
@@ -589,7 +589,7 @@ export class ChangeChannelBar extends Change {
 
 export class ChangeOctave extends ChangeFieldValue<number> {
 	constructor(
-		doc: SongDocument,
+		doc: SongDocLike,
 		public oldValue: number,
 		newValue: number,
 	) {
@@ -603,7 +603,7 @@ export class ChangeOctave extends ChangeFieldValue<number> {
 }
 
 export class ChangeRhythm extends ChangeGroup {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 
 		if (doc.song.rhythm !== newValue) {
@@ -615,7 +615,7 @@ export class ChangeRhythm extends ChangeGroup {
 }
 
 export class ChangeKey extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super(doc, {
 			target: doc.song,
 			property: "key",
@@ -627,7 +627,7 @@ export class ChangeKey extends ChangeFieldValue<number> {
 
 export class ChangeLoop extends Change {
 	constructor(
-		private _doc: SongDocument,
+		private _doc: SongDocLike,
 		public oldStart: number,
 		public oldLength: number,
 		public newStart: number,
@@ -644,7 +644,7 @@ export class ChangeLoop extends Change {
 }
 
 export class ChangeKeyOctave extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.song,
 			property: "octave",
@@ -656,7 +656,7 @@ export class ChangeKeyOctave extends ChangeFieldValue<number> {
 }
 
 export class ChangeTempo extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.song,
 			property: "tempo",
@@ -669,7 +669,7 @@ export class ChangeTempo extends ChangeFieldValue<number> {
 }
 
 export class ChangeSongReverb extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.song,
 			property: "reverb",
@@ -681,7 +681,7 @@ export class ChangeSongReverb extends ChangeFieldValue<number> {
 }
 
 export class ChangeVolume extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.getCurrentInstrumentObj(),
 			property: "volume",
@@ -691,8 +691,19 @@ export class ChangeVolume extends ChangeFieldValue<number> {
 	}
 }
 
+export interface PresetPickerHost {
+	readonly presetTags?: string;
+	readonly currentPresetValue?: string | number;
+}
+
+function readDomInputValue(id: string): string | null {
+	if (typeof document === "undefined") return null;
+	const el = document.getElementById(id) as HTMLInputElement | null;
+	return el ? el.value : null;
+}
+
 export class ChangeSongTitle extends ChangeFieldValue<string> {
-	constructor(doc: SongDocument, oldValue: string, newValue: string) {
+	constructor(doc: SongDocLike, oldValue: string, newValue: string) {
 		super(doc, {
 			target: doc.song,
 			property: "title",
@@ -700,14 +711,19 @@ export class ChangeSongTitle extends ChangeFieldValue<string> {
 			newValue,
 			maxLength: 30,
 			afterSet: () => {
-				document.title = `${doc.song.title} - ${EditorConfig.versionDisplayName}`;
+				const formattedTitle = `${doc.song.title} - ${EditorConfig.versionDisplayName}`;
+				if (doc.setDocumentTitle) {
+					doc.setDocumentTitle(formattedTitle);
+				} else if (typeof document !== "undefined") {
+					document.title = formattedTitle;
+				}
 			},
 		});
 	}
 }
 
 export class ChangeChannelName extends ChangeFieldValue<string> {
-	constructor(doc: SongDocument, oldValue: string, newValue: string) {
+	constructor(doc: SongDocLike, oldValue: string, newValue: string) {
 		super(doc, {
 			target: doc.song.channels[doc.muteEditorChannel],
 			property: "name",
@@ -722,7 +738,7 @@ export class ChangeChannelName extends ChangeFieldValue<string> {
 }
 
 export class ChangePan extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.getCurrentInstrumentObj(),
 			property: "pan",
@@ -734,7 +750,7 @@ export class ChangePan extends ChangeFieldValue<number> {
 }
 
 export class ChangePanDelay extends ChangeFieldValue<number> {
-	constructor(doc: SongDocument, oldValue: number, newValue: number) {
+	constructor(doc: SongDocLike, oldValue: number, newValue: number) {
 		super(doc, {
 			target: doc.getCurrentInstrumentObj(),
 			property: "panDelay",
@@ -745,7 +761,7 @@ export class ChangePanDelay extends ChangeFieldValue<number> {
 }
 
 export class ChangeViewInstrument extends Change {
-	constructor(doc: SongDocument, index: number) {
+	constructor(doc: SongDocLike, index: number) {
 		super();
 		if (doc.viewedInstrument[doc.channel] !== index) {
 			doc.viewedInstrument[doc.channel] = index;
@@ -759,7 +775,7 @@ export class ChangeViewInstrument extends Change {
 }
 
 export class ChangeInstrumentsFlags extends Change {
-	constructor(doc: SongDocument, newLayeredInstruments: boolean, newPatternInstruments: boolean) {
+	constructor(doc: SongDocLike, newLayeredInstruments: boolean, newPatternInstruments: boolean) {
 		super();
 		const oldLayeredInstruments: boolean = doc.song.layeredInstruments;
 		const oldPatternInstruments: boolean = doc.song.patternInstruments;
@@ -799,7 +815,7 @@ export class ChangeInstrumentsFlags extends Change {
 }
 
 export class ChangeModChannel extends Change {
-	constructor(doc: SongDocument, mod: number, index: number, useInstrument?: Instrument) {
+	constructor(doc: SongDocLike, mod: number, index: number, useInstrument?: Instrument) {
 		super();
 		let instrument: Instrument = doc.getCurrentInstrumentObj();
 		if (useInstrument !== undefined) {
@@ -822,7 +838,7 @@ export class ChangeModChannel extends Change {
 }
 
 export class ChangeModInstrument extends Change {
-	constructor(doc: SongDocument, mod: number, tgtInstrument: number) {
+	constructor(doc: SongDocLike, mod: number, tgtInstrument: number) {
 		super();
 
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
@@ -837,7 +853,7 @@ export class ChangeModInstrument extends Change {
 }
 
 export class ChangeModSetting extends Change {
-	constructor(doc: SongDocument, mod: number, text: string) {
+	constructor(doc: SongDocLike, mod: number, text: string) {
 		super();
 
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
@@ -926,7 +942,7 @@ export class ChangeModSetting extends Change {
 }
 
 export class ChangeModFilter extends Change {
-	constructor(doc: SongDocument, mod: number, type: number) {
+	constructor(doc: SongDocLike, mod: number, type: number) {
 		super();
 
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
@@ -965,7 +981,7 @@ export class ChangeModFilter extends Change {
 }
 
 export class ChangeModEnvelope extends Change {
-	constructor(doc: SongDocument, mod: number, envelope: number) {
+	constructor(doc: SongDocLike, mod: number, envelope: number) {
 		super();
 
 		const instrument: Instrument = doc.getCurrentInstrumentObj();
@@ -1004,7 +1020,7 @@ export class ChangeModEnvelope extends Change {
 }
 
 export class ChangeAddChannelInstrument extends Change {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const channel: Channel = doc.song.channels[doc.channel];
 		const isNoise: boolean = doc.song.getChannelIsNoise(doc.channel);
@@ -1061,7 +1077,7 @@ export class ChangeAddChannelInstrument extends Change {
 }
 
 export class ChangeRemoveChannelInstrument extends Change {
-	constructor(doc: SongDocument) {
+	constructor(doc: SongDocLike) {
 		super();
 		const channel: Channel = doc.song.channels[doc.channel];
 		if (channel.instruments.length <= Config.instrumentCountMin) return;
@@ -1120,7 +1136,7 @@ export class ChangeRemoveChannelInstrument extends Change {
 }
 
 export class ChangeBeatsPerBar extends ChangeGroup {
-	constructor(doc: SongDocument, newValue: number, strategy: string) {
+	constructor(doc: SongDocLike, newValue: number, strategy: string) {
 		super();
 		if (doc.song.beatsPerBar !== newValue) {
 			switch (strategy) {
@@ -1212,18 +1228,18 @@ export class ChangeBeatsPerBar extends ChangeGroup {
 	}
 }
 
-export function pickRandomPresetValue(isNoise: boolean, rollNoveltyPresets: boolean): number {
+export function pickRandomPresetValue(
+	isNoise: boolean,
+	rollNoveltyPresets: boolean,
+	host?: PresetPickerHost,
+): number {
 	const eligiblePresetValues: number[] = [];
-	const _presetTagsInputBox = document.getElementById(
-		"presetTagsInputBox",
-	) as HTMLInputElement | null;
+	const rawTags = host?.presetTags ?? readDomInputValue("presetTagsInputBox") ?? "";
 
-	const tagList: string[] = _presetTagsInputBox
-		? _presetTagsInputBox.value
-				.toLowerCase()
-				.split(/\s+/)
-				.filter((t) => t !== "")
-		: [];
+	const tagList: string[] = rawTags
+		.toLowerCase()
+		.split(/\s+/)
+		.filter((t) => t !== "");
 
 	// checking for valid tags
 	if (
@@ -1262,30 +1278,25 @@ export function pickRandomPresetValue(isNoise: boolean, rollNoveltyPresets: bool
 	}
 }
 
-export function pickNextPresetValue(isNoise: boolean, rollNoveltyPresets: boolean): number {
+export function pickNextPresetValue(
+	isNoise: boolean,
+	rollNoveltyPresets: boolean,
+	host?: PresetPickerHost,
+): number {
 	const eligiblePresetValues: number[] = [];
-	const _presetTagsInputBox = document.getElementById(
-		"presetTagsInputBox",
-	) as HTMLInputElement | null;
-	const _pitchedPresetSelect = document.getElementById(
-		"pitchPresetSelect",
-	) as HTMLInputElement | null;
-	const _drumPresetSelect = document.getElementById(
-		"drumPresetSelect",
-	) as HTMLInputElement | null;
+	const rawTags = host?.presetTags ?? readDomInputValue("presetTagsInputBox") ?? "";
 
-	let currentPresetValue: string | number = 0;
+	const currentPresetValue: string | number =
+		host?.currentPresetValue ??
+		(isNoise
+			? (readDomInputValue("drumPresetSelect") ?? 0)
+			: (readDomInputValue("pitchPresetSelect") ?? 0));
 	let nextPresetIndex: string | number = 0;
 
-	if (isNoise) currentPresetValue = _drumPresetSelect?.value ?? 0;
-	else currentPresetValue = _pitchedPresetSelect?.value ?? 0;
-
-	const tagList: string[] = _presetTagsInputBox
-		? _presetTagsInputBox.value
-				.toLowerCase()
-				.split(/\s+/)
-				.filter((t) => t !== "")
-		: [];
+	const tagList: string[] = rawTags
+		.toLowerCase()
+		.split(/\s+/)
+		.filter((t) => t !== "");
 
 	// checking for valid tags
 	if (
@@ -1358,7 +1369,7 @@ export function setDefaultInstruments(song: Song): void {
 }
 
 export class ChangeSong extends ChangeGroup {
-	constructor(doc: SongDocument, newHash: string, jsonFormat: string = "auto") {
+	constructor(doc: SongDocLike, newHash: string, jsonFormat: string = "auto") {
 		super();
 		const oldSong: Song = doc.song;
 		const pitchChannelCount = oldSong.pitchChannelCount;
@@ -1448,7 +1459,7 @@ export class ChangeSong extends ChangeGroup {
 }
 
 export class ChangeOctaveCount extends Change {
-	constructor(doc: SongDocument, newValue: number) {
+	constructor(doc: SongDocLike, newValue: number) {
 		super();
 		if (doc.song.octaveCount !== newValue) {
 			doc.song.octaveCount = newValue;

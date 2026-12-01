@@ -25,5 +25,11 @@ export { Preferences } from "./preferences";
 export { PromptFocusController } from "./prompt-focus-controller";
 export { PromptEditorRefs, PromptHost, PromptManager } from "./prompt-manager";
 export { Selection } from "./selection";
+export type {
+	SelectionBounds,
+	SongDocLike,
+	SongPrefsLike,
+	SongSelectionLike,
+} from "./song-doc-like";
 export { SongPerformance } from "./song-performance";
 export { TagAutocomplete, type TagAutocompleteHost } from "./tag-autocomplete";
