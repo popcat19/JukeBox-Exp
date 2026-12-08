@@ -1,8 +1,8 @@
 {
 	"version": 1,
 	"counts": {
-		"eslint": 4897,
-		"biome": 297
+		"eslint": 4952,
+		"biome": 302
 	},
 	"groups": [
 		{
@@ -13,7 +13,7 @@
 		{
 			"key": "biome:editor/components/effects-panel.ts",
 			"count": 1,
-			"hash": "446a86fd505ad75f05f41cda12436d928cd1f44920f8f39b2358e48e62a59aa0"
+			"hash": "0a1c7a30b4a28e9f9f37e81c5b26da6a25d5f884127508d61d90320a693005ef"
 		},
 		{
 			"key": "biome:editor/components/playback-controls.ts",
@@ -23,7 +23,7 @@
 		{
 			"key": "biome:editor/core/debug-tools.ts",
 			"count": 5,
-			"hash": "dfa0bbf5d4b5185906e7c38c07365b946a2d2b50f0ed3f430392ec6c59d5daf9"
+			"hash": "da04c90033cf82e35fa007ef23529e626ce0eea59071f70abe755a21b1896325"
 		},
 		{
 			"key": "biome:editor/core/dev-inspector.ts",
@@ -83,12 +83,12 @@
 		{
 			"key": "biome:editor/prompts/base-prompt.ts",
 			"count": 1,
-			"hash": "afc48f7de4e0b402ec8c1f49a350d3bbed7577c18c1535f03dbe737be637c8bf"
+			"hash": "7fe60c247382a40ccccc831498aa0935c2bd8da1e0a4c77408b8a7a80463a341"
 		},
 		{
 			"key": "biome:editor/prompts/channel-volume-visualizer-prompt.ts",
 			"count": 4,
-			"hash": "e35fe2677ae1949d87acc3a7162f187e9e987916cfe719f454fe989a9055972d"
+			"hash": "b120a7b5399cd8340f37e0e9163671e3f9696c9953f1ac9fc0de9b2f3095e6d0"
 		},
 		{
 			"key": "biome:editor/prompts/custom-filter-prompt.ts",
@@ -157,13 +157,13 @@
 		},
 		{
 			"key": "biome:editor/song-custom-samples.ts",
-			"count": 5,
-			"hash": "21abf79c00838d99ac3761edd931b1362229b6b1d74296cc6429abbea5c4a1fb"
+			"count": 6,
+			"hash": "db8d0b23159d1f4415fae5b747fa2fc3b2e2fcaedd981ced0299c56f13ee94e1"
 		},
 		{
 			"key": "biome:editor/song-editor.ts",
 			"count": 1,
-			"hash": "8a679351298450fbea60cbe4c18a93a6fab1a4ee0ad58aab078073ed8b4ff48e"
+			"hash": "1cc8ff88966299cd1efec5cc80adbe3a968d48e87fd3be92e5599d3ccba5f340"
 		},
 		{
 			"key": "biome:editor/ui/array-buffer-writer.ts",
@@ -213,7 +213,7 @@
 		{
 			"key": "biome:synth/audio-backend.ts",
 			"count": 3,
-			"hash": "7700190d58fe83b47d30d7a5f138f4b6dab98985ef68d5d6e797df9b01decbbc"
+			"hash": "f4e6a68342b81464d3551bf295578f4ed3af12c50279f51e16e23b30d9e61bd7"
 		},
 		{
 			"key": "biome:synth/config/config-class.ts",
@@ -248,7 +248,7 @@
 		{
 			"key": "biome:synth/instrument-state.ts",
 			"count": 2,
-			"hash": "c5c1112c97371a808a08ac5dc99c4fb5933ff161a493d6c19410db596075f541"
+			"hash": "04bc5b92b405c7e40d2bd90fd93ce0aab823fc42470601c3188f28bc27505a7d"
 		},
 		{
 			"key": "biome:synth/instruments/envelope-settings.ts",
@@ -263,7 +263,7 @@
 		{
 			"key": "biome:synth/instruments/instrument.ts",
 			"count": 17,
-			"hash": "962454e4f6007f294a435c3b6c3f8ff500cb5eff7a8cdef801691005dfcc0f5e"
+			"hash": "643487ffe3a6b5904a89253e4166d60585dac2351419377e7c180fb6c2e250af"
 		},
 		{
 			"key": "biome:synth/mod-state.ts",
@@ -328,7 +328,7 @@
 		{
 			"key": "biome:synth/plugins/chip.ts",
 			"count": 5,
-			"hash": "a6f750298bc3cb25de67039b6b63ea2df410fd8cf24c71eec36f91dd9e8e1f13"
+			"hash": "1b181d2c86e7cdc746ec1a446cfe1fb5e4e58bd0321f8934f3fcff91d5427fbc"
 		},
 		{
 			"key": "biome:synth/plugins/drumset.ts",
@@ -338,17 +338,17 @@
 		{
 			"key": "biome:synth/plugins/effects.ts",
 			"count": 3,
-			"hash": "f46bdf3921dcb941d7db6775a15ed497a9c60f64189625b7cf54e3fa22280516"
+			"hash": "319afa53bc67605f36bdcbec0ebe4b8610ac87a359ed0b9c49777c9b47f569b8"
 		},
 		{
 			"key": "biome:synth/plugins/fm.ts",
 			"count": 2,
-			"hash": "032275daa5270716294c9d7d7ce2b67c96572c432c4c025d68c535cd140c540d"
+			"hash": "1d0d218594de0e5093145a57ab9e0eb79f8799cbc1f4cc223eed080b31f36194"
 		},
 		{
 			"key": "biome:synth/plugins/fm6.ts",
 			"count": 2,
-			"hash": "5143fc7f037b09b223add1c6362732bf3e3a04570b86b8c74ba486e008f6d019"
+			"hash": "cdc8e671170c2e306110a05ee43503dc001c12b6d55fcc5ea42aa7d31dffca16"
 		},
 		{
 			"key": "biome:synth/plugins/harmonics.ts",
@@ -356,9 +356,14 @@
 			"hash": "57102f75d63b9b5fc271dea5b763baea70a62891240e54ddacb57afba97f0dc7"
 		},
 		{
+			"key": "biome:synth/plugins/host.ts",
+			"count": 2,
+			"hash": "288d7a663653cb6d76f3179bf4736705f0e908beb5b8f6cfb17d46c842668753"
+		},
+		{
 			"key": "biome:synth/plugins/interfaces.ts",
 			"count": 3,
-			"hash": "aeb3491185085d32e765d0f42c58254ad5c766b7aa978a9bf6d6fba1fbf5883c"
+			"hash": "bad442612276730f730b2be2f6ac3ae93ff2309958dbfaf6c68760cf1e640c20"
 		},
 		{
 			"key": "biome:synth/plugins/noise.ts",
@@ -368,7 +373,7 @@
 		{
 			"key": "biome:synth/plugins/opl3.ts",
 			"count": 2,
-			"hash": "1cbc1a95c4989f33a7d84ab5bc9770c277b6498ded63245a6e20e2c50a7cfeec"
+			"hash": "e572bb99bf7b924f767e458e43875772383600eedabe38102a3722a623ca7455"
 		},
 		{
 			"key": "biome:synth/plugins/picked-string.ts",
@@ -388,7 +393,7 @@
 		{
 			"key": "biome:synth/plugins/supersaw.ts",
 			"count": 5,
-			"hash": "35334903a4e69240430d8059a9660e131669351bed5a96a4f48a3fc3149ced1d"
+			"hash": "089f051755c07f4c11b0a3840022ba4ad9eafec06cc2b63d120b4ad8c064ba06"
 		},
 		{
 			"key": "biome:synth/render/render-core.ts",
@@ -402,8 +407,8 @@
 		},
 		{
 			"key": "biome:synth/serialization.ts",
-			"count": 53,
-			"hash": "5e27a32fa833053b2090aaeabe4c05853f8e06d634520eefe156f69623d003ae"
+			"count": 55,
+			"hash": "a7f3b20576c15830749cbf40e99ed2af5d2ada165f473b3beb8ca316cb58f46d"
 		},
 		{
 			"key": "biome:synth/socket/bridge.ts",
@@ -433,12 +438,12 @@
 		{
 			"key": "biome:synth/synth-deserialize.ts",
 			"count": 4,
-			"hash": "d45d6a21f2418919b4806ea2d826886c14e3dc5bce98e02c38bd530655972663"
+			"hash": "10dda10d30f1f245d2ba9563e56246ac6ba21ac3fa8e194102dd2e948a51380b"
 		},
 		{
 			"key": "biome:synth/synth-effects.ts",
 			"count": 1,
-			"hash": "8c05aeb058424a657dc27154a25c98798284638c50a73c54ffe74708a3a2bddb"
+			"hash": "8d335a0983e41b5f175ebf22ca8e2517e383e3de3f1c636de747759ef4a74f41"
 		},
 		{
 			"key": "eslint:editor/changes/field-value.ts",
@@ -468,12 +473,12 @@
 		{
 			"key": "eslint:editor/changes/notes.ts",
 			"count": 59,
-			"hash": "4225dddcaa471b72bc79b32bcb70705935d3d1b6d717cf4fce8bf1e892226b1a"
+			"hash": "15a5148308c0121cd01e73be5b1e7a3a39b55b8569dfa830eedc2125a07eded1"
 		},
 		{
 			"key": "eslint:editor/changes/song.ts",
-			"count": 25,
-			"hash": "4695d3c23bf5cfde676e8ed023cfafdc416f066d5e46e871d11a3940f4808f8b"
+			"count": 24,
+			"hash": "559cb4a2edae2085f25afbf6de7f26e6d67a596ca5bfa4353876fd69599c2324"
 		},
 		{
 			"key": "eslint:editor/changes/util.ts",
@@ -503,7 +508,7 @@
 		{
 			"key": "eslint:editor/components/effects-panel.ts",
 			"count": 3,
-			"hash": "9000149e599c4f4cc76e816ef6e2db7a2b66dfb06a2d9f3a1b3b2a05918aec84"
+			"hash": "c92005cca5ddb1fe099623ac1e22cfa49ab2c010ddcc806fffcb5774eea4a915"
 		},
 		{
 			"key": "eslint:editor/components/envelope-editor.ts",
@@ -562,13 +567,13 @@
 		},
 		{
 			"key": "eslint:editor/components/pattern-editor.ts",
-			"count": 277,
-			"hash": "5bce758e6717f1dde6dd6a30de7afde37b59980fa9b662ee8d747d248c3295d5"
+			"count": 278,
+			"hash": "b4cd790d4ffceef89054a5c96c24b459dc421f2235b516c6197e4aa6873afb38"
 		},
 		{
 			"key": "eslint:editor/components/piano.ts",
 			"count": 40,
-			"hash": "ac821b5867d5dd4c1cf6c6d3b31c8bff18c9290ac2f0c2742760439e0ff29b71"
+			"hash": "1200474962b561b12aac14af12b16439a8cce6fdd2dbf67ffe7f2289906c4c92"
 		},
 		{
 			"key": "eslint:editor/components/playback-controls.ts",
@@ -618,12 +623,12 @@
 		{
 			"key": "eslint:editor/components/track-editor.ts",
 			"count": 58,
-			"hash": "1d1dd76f0df69a88187555707c5c9b8418cf04c4eca9cd38b277e96560863c9a"
+			"hash": "f785fce6e60f8074fea13ddfc711c07e5dd2ee2a291a4e77ba001eeaba10bd66"
 		},
 		{
 			"key": "eslint:editor/config/editor-config.ts",
-			"count": 4,
-			"hash": "8d10bbf58f18ce67250327f7463187672df418595dc2ff9b398831d732ceda40"
+			"count": 6,
+			"hash": "3bcf65730ec14ce5d0149236971e36124153d1f0afbd110392c10c7f62a6e826"
 		},
 		{
 			"key": "eslint:editor/config/keyboard-layout.ts",
@@ -653,7 +658,7 @@
 		{
 			"key": "eslint:editor/core/debug-tools.ts",
 			"count": 90,
-			"hash": "2c2bf27af02b5862f998d7a7bc935af6589c33b4c71a33cabb12f30a1fcfed77"
+			"hash": "076e6585aeef5325feea0891dbb1736884bcb7077851476de7931cd773777ece"
 		},
 		{
 			"key": "eslint:editor/core/dev-inspector.ts",
@@ -674,6 +679,11 @@
 			"key": "eslint:editor/core/fm-operator-setup.ts",
 			"count": 6,
 			"hash": "bef12fd6cae909afde9f1eb0b3057bc524624c41b6d0f0e7eb3383f4342dce13"
+		},
+		{
+			"key": "eslint:editor/core/frame-scheduler.ts",
+			"count": 4,
+			"hash": "90db5263f13e006bb74a3b4849439ea7c8e73c1059c522d8762e85050b104559"
 		},
 		{
 			"key": "eslint:editor/core/history-manager.ts",
@@ -698,7 +708,7 @@
 		{
 			"key": "eslint:editor/core/player-animator.ts",
 			"count": 5,
-			"hash": "a2638a1efe9a10025cc798397b4532c5a25bb3638184c1436d640b8262802de4"
+			"hash": "c2d0869fb1f93b379f98cf8f95e5df68100d9327fd341f94fcc6525f8406a43f"
 		},
 		{
 			"key": "eslint:editor/core/preferences.ts",
@@ -718,12 +728,12 @@
 		{
 			"key": "eslint:editor/core/prompt-focus-controller.ts",
 			"count": 1,
-			"hash": "5c6d04a896d20cbc53e437a4745da63eb314e1997a785c48957dcd4395400758"
+			"hash": "9b775d121e53cf22250e43c2773ead4f8584196e1bc5a53c2ace9f52660db270"
 		},
 		{
 			"key": "eslint:editor/core/prompt-manager.ts",
 			"count": 23,
-			"hash": "6a15dd93298019f5a6816bf7cc3b2e6766f03409286dfc5929d4100d527a57d7"
+			"hash": "30883186784f3131bf242c2a2d664516ee707dc501c745cd44a67963de51e9ff"
 		},
 		{
 			"key": "eslint:editor/core/selection.ts",
@@ -748,7 +758,7 @@
 		{
 			"key": "eslint:editor/io/midi-input.ts",
 			"count": 15,
-			"hash": "0860627dd65ce6e5c056590e175b03a1f766fe896ddba0999abc04ce95f18d0a"
+			"hash": "8958a562f7c4a98e7bbcebfffbbabeb1d42858115dca7331444751fe2ee3fec7"
 		},
 		{
 			"key": "eslint:editor/io/midi-parser.ts",
@@ -802,8 +812,8 @@
 		},
 		{
 			"key": "eslint:editor/prompts/base-prompt.ts",
-			"count": 9,
-			"hash": "9f398269d4b7b9f638afbc6e9c9dbf7311e9528f4c564e24aea6953c5721c897"
+			"count": 7,
+			"hash": "f655c335578f3856e76cdc07203c5a75d7298feee3e56b77fbe46a2ed20f2fba"
 		},
 		{
 			"key": "eslint:editor/prompts/beats-per-bar-prompt.ts",
@@ -818,7 +828,7 @@
 		{
 			"key": "eslint:editor/prompts/channel-volume-visualizer-prompt.ts",
 			"count": 72,
-			"hash": "bb0a25453134a481ac885ec3abfa883492e1ad1afaf657fabc6f6ec446f95888"
+			"hash": "64693c6a308a3273013c55bd1e69bb2bbf2f273de50193174bea2d3b89a0e48b"
 		},
 		{
 			"key": "eslint:editor/prompts/clean-channel-prompt.ts",
@@ -973,7 +983,7 @@
 		{
 			"key": "eslint:editor/prompts/tip-prompt.ts",
 			"count": 11,
-			"hash": "ad32c8ba66c924d92b74be7729900d3f83750eefc87d0d1b61895dc3be3d3d23"
+			"hash": "909714dbfa493014aaf95b56c2b89c8d27001a19bec9ec5de1ea352f7ad5cebe"
 		},
 		{
 			"key": "eslint:editor/prompts/visual-loop-controls-handle.ts",
@@ -987,8 +997,8 @@
 		},
 		{
 			"key": "eslint:editor/renderers/instrument-visibility.ts",
-			"count": 41,
-			"hash": "605d5216f479bd6245e5ff09a8258e54ba75d6835d976582232dfbdd8db29016"
+			"count": 51,
+			"hash": "0b483b918b048c32b04dbd6aebfc5d81d285551b8fcf20443b358038997bcd12"
 		},
 		{
 			"key": "eslint:editor/renderers/render-effects.ts",
@@ -1032,18 +1042,18 @@
 		},
 		{
 			"key": "eslint:editor/song-custom-samples.ts",
-			"count": 5,
-			"hash": "404231f60be93c77061fb483af481f2189858ba856ae77e28b893d1af733f8a9"
+			"count": 2,
+			"hash": "be271dcf6cf1ca87e81f674e3e92967540276eecad44d4ea58c3d29f5b2eed4d"
 		},
 		{
 			"key": "eslint:editor/song-document.ts",
 			"count": 16,
-			"hash": "2b2c5f9ac61f4d97eb46a0e5657f2fd89034ba3e6a5e748a19dbef77ae94f66d"
+			"hash": "d25d63c217885505a4dd59f43cd056b3949ac5df32313603c8c47188a72b2c62"
 		},
 		{
 			"key": "eslint:editor/song-editor.ts",
 			"count": 51,
-			"hash": "9b47096c9c1dcdf6fa2919cb070cab03e8c9539efdeaa9fa7bf6ffc8961218c2"
+			"hash": "add2634967068ca135f565e45c763743204c13632cdc83aacc13c6a8449de2e5"
 		},
 		{
 			"key": "eslint:editor/ui/array-buffer-reader.ts",
@@ -1138,12 +1148,12 @@
 		{
 			"key": "eslint:player/player-timeline.ts",
 			"count": 22,
-			"hash": "eabe49fc230b74c0f45925c314d901fcb2ac204df4a3a8712676ead75f3116da"
+			"hash": "250b307706a5d0098bfb06bfc84f11aa45f84e8282c7c0c456a98d5d2f22d4a2"
 		},
 		{
 			"key": "eslint:player/player-ui.ts",
 			"count": 10,
-			"hash": "84b77c988d2e781dce80a4b644c786f8d576b567de299dd8cc134edc9de5a4ef"
+			"hash": "1404f8f1b0d7f3746be05466638db9e077c20b5dc87dd0fe3bb27258cf88dfd5"
 		},
 		{
 			"key": "eslint:shared/color-config.ts",
@@ -1162,8 +1172,8 @@
 		},
 		{
 			"key": "eslint:shared/pmd-adapter.ts",
-			"count": 14,
-			"hash": "b4715b66f7704185f604cb26fdbc29ba1dbfa3743c7b733309c98df505f1a74c"
+			"count": 20,
+			"hash": "707b5be8540b7fe53d52d48292b063b822180b05b75009abf47ea03cd5598ddd"
 		},
 		{
 			"key": "eslint:shared/pmd/base16.ts",
@@ -1182,13 +1192,13 @@
 		},
 		{
 			"key": "eslint:synth/audio-backend.ts",
-			"count": 61,
-			"hash": "bbd6323f525644658dd619103aed25b8262ecbd50026ac077bd462e377a00a3a"
+			"count": 63,
+			"hash": "916e13b92b0e8356cd0639d77e1c84d5739165f79fae07d1fb35511d024af157"
 		},
 		{
 			"key": "eslint:synth/config/config-class.ts",
 			"count": 3,
-			"hash": "50c4336ed032692b9280bca13565927270493300a796a2acb041f45f120bdcad"
+			"hash": "08f69d916564388bef83040d37873c5d594eaf7a43695d55562757438ecf1d10"
 		},
 		{
 			"key": "eslint:synth/config/instrument-registry.ts",
@@ -1253,7 +1263,7 @@
 		{
 			"key": "eslint:synth/instrument-state.ts",
 			"count": 39,
-			"hash": "188b3d08891625b47e1ebd1c2318a6c6ca1d4f0b6e4e1618375fbfd3d50d59ba"
+			"hash": "04efe2eb1bade08e70f5f32bdd62418334e98af55e27435e822c98555d95c40e"
 		},
 		{
 			"key": "eslint:synth/instruments/custom-algorithm.ts",
@@ -1277,8 +1287,8 @@
 		},
 		{
 			"key": "eslint:synth/instruments/instrument.ts",
-			"count": 556,
-			"hash": "1a81fefb0be2fb84ec596482f39857b2a929fba11b24d5ba75092e5fedbe3695"
+			"count": 586,
+			"hash": "32af468f0c0082e7500b0b571312f2f5fc03d808279976582f9ebf7b93319900"
 		},
 		{
 			"key": "eslint:synth/mod-state.ts",
@@ -1343,7 +1353,7 @@
 		{
 			"key": "eslint:synth/plugins/chip.ts",
 			"count": 16,
-			"hash": "9efd1b7ede883d0e840af749b3b568aaf5646f158d7a90e8b61a58b561ff3872"
+			"hash": "be6b19d4d2180a17f8686e1a86a511e911b3819a69cdf11dbb5f068c80023004"
 		},
 		{
 			"key": "eslint:synth/plugins/drumset.ts",
@@ -1353,17 +1363,17 @@
 		{
 			"key": "eslint:synth/plugins/effects.ts",
 			"count": 8,
-			"hash": "8d887246468f1e2568362a8daef9822ebb56e2f817b5e5f1770231b27631fe93"
+			"hash": "1329b8a0df6b0f1328732aa8ba3c140699dc677a695d68510da5e197f8e2f4b8"
 		},
 		{
 			"key": "eslint:synth/plugins/fm.ts",
 			"count": 8,
-			"hash": "c776159bf473487d02a59cccf88528441f508db8e77179ee7f0f46167884a3f3"
+			"hash": "87629f5ff928b86af224e02f9d385cf96977a86c943a6880d974b6502177fe6e"
 		},
 		{
 			"key": "eslint:synth/plugins/fm6.ts",
 			"count": 6,
-			"hash": "54f6681845513e70e925305d14e5f645a240f62c850bdaf07ca850625f4db8c6"
+			"hash": "5186fbdb79076d90839e68bfb7a86a71ebe7b4fee7b3ad5633b82693dfd1e0ea"
 		},
 		{
 			"key": "eslint:synth/plugins/harmonics.ts",
@@ -1373,12 +1383,12 @@
 		{
 			"key": "eslint:synth/plugins/interfaces.ts",
 			"count": 1,
-			"hash": "1d43040ff9a8c23d7aade6e685ca060edae0cb26ccd804d5bb4e007d393e1c89"
+			"hash": "fe3d54b83a91e28652b95ca47b22de8c66ac020b58476ac8c3827b9fb0f85df7"
 		},
 		{
 			"key": "eslint:synth/plugins/mod.ts",
 			"count": 1,
-			"hash": "166c0144af1506917bfea244f3e46f23ff2294e79cbf036110b57867ac5f06db"
+			"hash": "b3a9a020450622126f103eb4d6eef223e6f3c953bf3410a3896a11d6327fc69d"
 		},
 		{
 			"key": "eslint:synth/plugins/noise.ts",
@@ -1388,7 +1398,7 @@
 		{
 			"key": "eslint:synth/plugins/opl3.ts",
 			"count": 9,
-			"hash": "83d27589dba46c3141246c8581de654a55c10110a31a6b5a676c1edc9f175b26"
+			"hash": "22777e38557d2026d92cd77fb29cd69203760b2e2f78f57db29b30d5bdf79a6c"
 		},
 		{
 			"key": "eslint:synth/plugins/picked-string.ts",
@@ -1413,7 +1423,7 @@
 		{
 			"key": "eslint:synth/plugins/supersaw.ts",
 			"count": 9,
-			"hash": "69a953f7f6a6a8d281b669ef9cb4ffbf56c4cc2d8eaf9f86f01b71750e964d2e"
+			"hash": "4b2c2b174c9c0afc17d8ae9f3e87dc2ec342e1726bf616b9a96fb92b6bde0cf6"
 		},
 		{
 			"key": "eslint:synth/post-processing.ts",
@@ -1433,7 +1443,7 @@
 		{
 			"key": "eslint:synth/render/snapshot.ts",
 			"count": 2,
-			"hash": "4220914bc9b565297dac779bf377324564b83bc8fd10a7f9e18398e7dc4a77b6"
+			"hash": "dd7944167a5bf35e0e44a94a46b9a555a636e54d81d6a5614905da25627b7f6d"
 		},
 		{
 			"key": "eslint:synth/render/worklet-synth.ts",
@@ -1447,8 +1457,8 @@
 		},
 		{
 			"key": "eslint:synth/serialization.ts",
-			"count": 53,
-			"hash": "5d298e7473499449c4e089c06819873ac9de26cbcfe8ffc1e76327c8894d3843"
+			"count": 55,
+			"hash": "859451c28e6743d2252670b0e175d51175973cdb4208ad188d415e14af9d3ad9"
 		},
 		{
 			"key": "eslint:synth/socket/bridge.ts",
@@ -1497,23 +1507,23 @@
 		},
 		{
 			"key": "eslint:synth/synth-deserialize.ts",
-			"count": 198,
-			"hash": "4452991d7d4fe5bf1baf3b66868573aae48ab34970e624862c1873c7ada08945"
+			"count": 204,
+			"hash": "b2c571cd47efe229e5c19805a3557498eb918d7bc5ceebb388dc6a8bfd4f89b8"
 		},
 		{
 			"key": "eslint:synth/synth-effects.ts",
 			"count": 2,
-			"hash": "ca18b94747b224471f2a7eef71e43d2a07c26961a754020391d8715488c027e6"
+			"hash": "6ab9780f23f1287820bbc8092405f6cb74ea66c022f0b4fc83553a99a96a4ab1"
 		},
 		{
 			"key": "eslint:synth/synth-serialize.ts",
 			"count": 27,
-			"hash": "e61d7c5088137b5be61bc1dbe7414fcd889254f3aac00830a4d183ed82a33cbe"
+			"hash": "60dbb3e693d1ed3f7a8c56592159f6703011cd387706d7d12ff6a85540bfe0a2"
 		},
 		{
 			"key": "eslint:synth/synth.ts",
-			"count": 272,
-			"hash": "e55379457730e9ff4f216a98416c628d7807799734525718b62da9d2d14057cb"
+			"count": 270,
+			"hash": "2f83ec11d67fa6d02b785740311fa6698e43031654f86d55c970dde01acd5f1e"
 		},
 		{
 			"key": "eslint:synth/synthesis/chip.ts",
@@ -1528,7 +1538,7 @@
 		{
 			"key": "eslint:synth/synthesis/effects.ts",
 			"count": 4,
-			"hash": "eb399f8432fa8eaaa254878fb08353acc42a8e58a06990c23f8793c0e3a9bf85"
+			"hash": "e8312637c1f9d81d5711675275680e3b207328722657d4b60284bc9dba7ef6f6"
 		},
 		{
 			"key": "eslint:synth/synthesis/fm.ts",

@@ -18,12 +18,12 @@ import {
 import { ColorConfig } from "../../shared/color-config";
 import { hexToRgb } from "../../shared/color-utils";
 import { events } from "../../shared/events";
+import { forwardRealFourierTransform } from "../../shared/fft";
 import { spectrumCanvas } from "../../shared/spectrum";
 import type { TimelineSurface } from "../../shared/timeline-surface";
 import type { ChannelState } from "../../synth/channel-state";
 import { Config } from "../../synth/config/index";
 import { getInstrumentTypeName } from "../../synth/config/instrument-registry";
-import { forwardRealFourierTransform } from "../../shared/fft";
 import { EditorConfig } from "../config/editor-config";
 import type { PromptEditorRefs } from "../core/prompt-manager";
 import type { SongDocument } from "../song-document";

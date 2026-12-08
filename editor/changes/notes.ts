@@ -155,7 +155,7 @@ class ChangePins extends UndoableChange {
 		this._newContinuesLastPattern = this._note.continuesLastPattern;
 	}
 
-	protected _finishSetup(continuesLastPattern?: boolean): void {
+	protected _finishSetup(continuesLastPattern?: boolean, keepLane = false): void {
 		for (let i: number = 0; i < this._newPins.length - 1; ) {
 			if (this._newPins[i].time >= this._newPins[i + 1].time) {
 				this._newPins.splice(i, 1);
@@ -164,8 +164,8 @@ class ChangePins extends UndoableChange {
 			}
 		}
 
+		if (keepLane) this._newPins[0].interval = 0;
 		removeRedundantPins(this._newPins);
-
 		const firstInterval: number = this._newPins[0].interval;
 		const firstTime: number = this._newPins[0].time;
 		for (let i: number = 0; i < this._oldPitches.length; i++) {
@@ -1149,13 +1149,12 @@ export class ChangeNoteAdded extends UndoableChange {
 }
 
 export class ChangeNoteLength extends ChangePins {
-	constructor(doc: SongDocLike | null, note: Note, truncStart: number, truncEnd: number) {
+	constructor(doc: SongDocLike | null, note: Note, start: number, end: number, keepLane = false) {
 		super(doc, note);
 		const continuesLastPattern: boolean =
-			(this._oldStart < 0 || note.continuesLastPattern) && truncStart === 0;
-
-		truncStart -= this._oldStart;
-		truncEnd -= this._oldStart;
+			(this._oldStart < 0 || note.continuesLastPattern) && start === 0;
+		start -= this._oldStart;
+		end -= this._oldStart;
 		let setStart: boolean = false;
 		let prevSize: number = this._oldPins[0].size;
 		let prevInterval: number = this._oldPins[0].interval;
@@ -1163,17 +1162,17 @@ export class ChangeNoteLength extends ChangePins {
 		let i: number;
 		for (i = 0; i < this._oldPins.length; i++) {
 			const oldPin: NotePin = this._oldPins[i];
-			if (oldPin.time < truncStart) {
+			if (oldPin.time < start) {
 				prevSize = oldPin.size;
 				prevInterval = oldPin.interval;
 			} else {
-				if (oldPin.time > truncStart && !setStart) {
-					this._newPins.push(makeNotePin(prevInterval, truncStart, prevSize));
+				if (oldPin.time > start && !setStart) {
+					this._newPins.push(makeNotePin(prevInterval, start, prevSize));
 					setStart = true;
 				}
-				if (oldPin.time <= truncEnd) {
+				if (oldPin.time <= end) {
 					this._newPins.push(makeNotePin(oldPin.interval, oldPin.time, oldPin.size));
-					if (oldPin.time === truncEnd) {
+					if (oldPin.time === end) {
 						pushLastPin = false;
 						break;
 					}
@@ -1186,10 +1185,10 @@ export class ChangeNoteLength extends ChangePins {
 		if (pushLastPin) {
 			// Extending past the last pin holds that pin's values.
 			const endPin: NotePin = this._oldPins[Math.min(i, this._oldPins.length - 1)];
-			this._newPins.push(makeNotePin(endPin.interval, truncEnd, endPin.size));
+			this._newPins.push(makeNotePin(endPin.interval, end, endPin.size));
 		}
 
-		this._finishSetup(continuesLastPattern);
+		this._finishSetup(continuesLastPattern, keepLane);
 	}
 }
 
@@ -1200,7 +1199,8 @@ export class ChangeNoteTruncate extends ChangeSequence {
 		start: number,
 		end: number,
 		skipNote: Note | null = null,
-		force: boolean = false,
+		force = false,
+		keepLane = false,
 	) {
 		super();
 		let i: number = 0;
@@ -1224,10 +1224,10 @@ export class ChangeNoteTruncate extends ChangeSequence {
 					(skipNote != null && note.pitches[0] === skipNote.pitches[0])
 				) {
 					const copy: Note = note.clone();
-					this.append(new ChangeNoteLength(doc, note, note.start, start));
+					this.append(new ChangeNoteLength(doc, note, note.start, start, keepLane));
 					i++;
 					this.append(new ChangeNoteAdded(doc, pattern, copy, i, false));
-					this.append(new ChangeNoteLength(doc, copy, end, copy.end));
+					this.append(new ChangeNoteLength(doc, copy, end, copy.end, keepLane));
 				}
 				i++;
 			} else if (note.start < start) {
@@ -1236,7 +1236,7 @@ export class ChangeNoteTruncate extends ChangeSequence {
 					force ||
 					(skipNote != null && note.pitches[0] === skipNote.pitches[0])
 				) {
-					this.append(new ChangeNoteLength(doc, note, note.start, start));
+					this.append(new ChangeNoteLength(doc, note, note.start, start, keepLane));
 				}
 				i++;
 			} else if (note.end > end) {
@@ -1245,7 +1245,7 @@ export class ChangeNoteTruncate extends ChangeSequence {
 					force ||
 					(skipNote != null && note.pitches[0] === skipNote.pitches[0])
 				) {
-					this.append(new ChangeNoteLength(doc, note, end, note.end));
+					this.append(new ChangeNoteLength(doc, note, end, note.end, keepLane));
 				}
 				i++;
 			} else {

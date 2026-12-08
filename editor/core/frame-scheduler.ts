@@ -7,7 +7,7 @@
 // - Flushes pending one-shot flush requests after the callbacks, once per frame
 // - Stops the loop when nothing is registered or pending
 
-export type FrameCallback = (timestamp: number) => void | boolean;
+export type FrameCallback = ((timestamp: number) => void) | ((timestamp: number) => boolean);
 export type FrameRequest = (callback: (timestamp: number) => void) => unknown;
 export type FrameCancel = (handle: unknown) => void;
 

@@ -600,38 +600,39 @@ export class Synth {
 		// If intro is not zero length, determine what the "entry" tempo is going into the start part, by looking at mods that came before...
 		if (startBar > 0) {
 			let latestTempoPin: number | null = null;
-			let latestTempoValue: number = 0;
-
-			for (let bar: number = startBar - 1; bar >= 0; bar--) {
-				for (
-					let channel: number = this.song.getChannelCount() - 1;
-					channel >= this.song.pitchChannelCount + this.song.noiseChannelCount;
-					channel--
-				) {
+			let latestTempoValue = 0;
+			const barLength = this.song.beatsPerBar * Config.partsPerBeat;
+			for (
+				let channel = this.song.pitchChannelCount + this.song.noiseChannelCount;
+				channel < this.song.getChannelCount();
+				channel++
+			) {
+				for (let bar = startBar - 1; bar >= 0; bar--) {
+					if (latestTempoPin !== null && (bar + 1) * barLength <= latestTempoPin) break;
 					const pattern = this.song.getPattern(channel, bar);
-
-					if (pattern != null) {
+					if (pattern != null && !this.song.channels[channel].muted) {
 						const instrumentIdx: number = pattern.instruments[0];
 						const instrument: Instrument =
 							this.song.channels[channel].instruments[instrumentIdx];
 
 						const partsInBar: number = this.modState.findPartsInBar(this.song, bar);
-
-						for (const note of pattern.notes) {
-							if (
-								instrument.modulators[Config.modCount - 1 - note.pitches[0]] ===
-								Config.modulators.dictionary.tempo.index
-							) {
-								if (
-									note.start < partsInBar &&
-									(latestTempoPin == null || note.end > latestTempoPin)
-								) {
+						const tempoNotes = this._tempoNotesAtCutoff(
+							pattern,
+							instrument,
+							partsInBar,
+						);
+						for (const note of tempoNotes) {
+							if (note !== undefined) {
+								const effectiveEnd = Math.min(note.end, partsInBar);
+								// Compare absolute parts so consecutive bar boundaries can tie.
+								const absoluteEnd = bar * barLength + effectiveEnd;
+								if (latestTempoPin === null || absoluteEnd > latestTempoPin) {
+									latestTempoPin = absoluteEnd;
 									if (note.end <= partsInBar) {
-										latestTempoPin = note.end;
 										latestTempoValue = note.pins[note.pins.length - 1].size;
 									} else {
-										latestTempoPin = partsInBar;
-										// Find the pin where bar change happens, and compute where pin volume would be at that time
+										// Import rounding can put multiple pins at the cutoff.
+										// Start interpolation from the last one, as rendering does.
 										for (let pinIdx = 0; pinIdx < note.pins.length; pinIdx++) {
 											if (note.pins[pinIdx].time + note.start > partsInBar) {
 												const transitionLength: number =
@@ -659,13 +660,12 @@ export class Synth {
 						}
 					}
 				}
+			}
 
-				// Done once you process a pattern where tempo mods happened, since the search happens backward
-				if (latestTempoPin != null) {
-					prevTempo =
-						latestTempoValue + Config.modulators.dictionary.tempo.convertRealFactor;
-					bar = -1;
-				}
+			// Keep the first candidate at the same part in renderer visitation order.
+			if (latestTempoPin !== null) {
+				const tempo = Config.modulators.dictionary.tempo;
+				prevTempo = latestTempoValue + tempo.convertRealFactor;
 			}
 		}
 
@@ -5525,6 +5525,28 @@ export class Synth {
 					(this.part + Config.partsPerBeat * (this.beat + beatsPerBar * this.bar))
 			);
 		}
+	}
+
+	private _tempoNotesAtCutoff(
+		pattern: Pattern,
+		instrument: Instrument,
+		cutoff: number,
+	): (Note | undefined)[] {
+		// Match render initialization: compare raw ends against the held, clipped end within each slot.
+		const notes: (Note | undefined)[] = [];
+		const tempo = Config.modulators.dictionary.tempo.index;
+		for (const note of pattern.notes) {
+			const slot = Config.modCount - 1 - note.pitches[0];
+			const previous = notes[slot];
+			if (
+				instrument.modulators[slot] === tempo &&
+				note.start <= cutoff &&
+				(previous === undefined || note.end > Math.min(previous.end, cutoff))
+			) {
+				notes[slot] = note;
+			}
+		}
+		return notes;
 	}
 }
 

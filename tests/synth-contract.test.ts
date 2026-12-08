@@ -18,7 +18,9 @@
 
 import { readFileSync } from "fs";
 import { describe, test, expect } from "bun:test";
-import { Synth } from "../synth/synth";
+import { Config, Synth } from "../synth/synth";
+import { Channel } from "../synth/channels";
+import { Note, Pattern } from "../synth/notes";
 import { AudioBackend } from "../synth/audio-backend";
 import { buildChipSource, buildLoopableChipSource } from "../synth/synthesis/chip";
 import { buildDrumSource } from "../synth/synthesis/drum";
@@ -31,7 +33,7 @@ import { buildPickedStringSource } from "../synth/synthesis/picked-string";
 import { buildPulseWidthSource } from "../synth/synthesis/pulse";
 import { buildSpectrumSource } from "../synth/synthesis/spectrum";
 import { buildSupersawSource } from "../synth/synthesis/supersaw";
-import { createTestInstrument, createTestSong } from "./test-helpers";
+import { createModInstrument, createTestInstrument, createTestSong } from "./test-helpers";
 
 // ---------------------------------------------------------------------------
 // Category A: Generated-source drift — every synth.* reference in generated
@@ -305,6 +307,229 @@ describe("Category E: barrel exports", () => {
 // Category F: Socket module capability wiring — verify render path uses
 // getInstrumentCapability() helper, not direct getCapabilities() calls.
 // ---------------------------------------------------------------------------
+
+describe("Synth loop-only sample count", () => {
+	for (const clipToNextBar of [false, true]) {
+		test(`tempo inherited from ${clipToNextBar ? "next-bar clipped" : "equal-end"} lanes matches rendering in either note order`, () => {
+			const song = createTestSong();
+			song.loopStart = 1;
+			song.loopLength = 1;
+			const modChannel = song.channels[song.pitchChannelCount + song.noiseChannelCount];
+			modChannel.bars.fill(0);
+			modChannel.bars[0] = 1;
+			const pattern = modChannel.patterns[0];
+			const instrument = modChannel.instruments[pattern.instruments[0]];
+			const tempo = Config.modulators.dictionary.tempo;
+			instrument.modulators[Config.modCount - 1 - 3] = tempo.index;
+			instrument.modulators[Config.modCount - 1 - 2] = tempo.index;
+			const highLane = new Note(3, 54, clipToNextBar ? 70 : 64, 50);
+			const lowLane = new Note(2, 51, 64, 150);
+			const nextBarNotes = clipToNextBar ? [new Note(1, 60, 66, 1)] : [];
+			if (clipToNextBar) {
+				instrument.modulators[Config.modCount - 1 - 1] =
+					Config.modulators.dictionary["next bar"].index;
+			}
+
+			for (const notes of [[highLane, lowLane], [lowLane, highLane]]) {
+				pattern.notes = [...notes, ...nextBarNotes];
+				const synth = new Synth(song);
+				synth.samplesPerSecond = 48000;
+				synth.goToNextBar();
+				synth.computeLatestModValues();
+				expect(synth.getModValue(tempo.index, -1, 0)).toBe(50 + tempo.convertRealFactor);
+				const frames = Math.ceil(
+					song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+				);
+				expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+				expect(pattern.notes).toEqual([...notes, ...nextBarNotes]);
+			}
+		});
+	}
+	for (const [label, cutoff, first, second, expected] of [
+		["overlap", 60, new Note(3, 51, 64, 150), new Note(3, 54, 70, 50), 50],
+		["boundary", 54, new Note(3, 42, 54, 50), new Note(3, 54, 64, 150), 150],
+	] as const) {
+		test(`same-lane ${label} at intro cutoff uses the renderer's held pin`, () => {
+			const song = createTestSong();
+			song.loopStart = 1;
+			song.loopLength = 1;
+			const channel = song.channels[song.pitchChannelCount + song.noiseChannelCount];
+			channel.bars.fill(0);
+			channel.bars[0] = 1;
+			const pattern = channel.patterns[0];
+			const instrument = channel.instruments[pattern.instruments[0]];
+			const tempo = Config.modulators.dictionary.tempo;
+			instrument.modulators[Config.modCount - 1 - 3] = tempo.index;
+			instrument.modulators[Config.modCount - 1 - 1] = Config.modulators.dictionary["next bar"].index;
+			pattern.notes.push(first, second, new Note(1, cutoff, cutoff + 6, 1));
+			const synth = new Synth(song);
+			synth.samplesPerSecond = 48000;
+			synth.goToNextBar();
+			synth.computeLatestModValues();
+			expect(synth.getModValue(tempo.index)).toBe(expected + tempo.convertRealFactor);
+			const frames = Math.ceil(
+				song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+			);
+			expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+		});
+	}
+
+	test("equal absolute tempo time across a zero-length intro bar prefers the renderer's first channel", () => {
+		const song = createTestSong();
+		song.loopStart = 2;
+		song.loopLength = 1;
+		song.modChannelCount = 2;
+		const tempo = Config.modulators.dictionary.tempo;
+		const barEnd = song.beatsPerBar * Config.partsPerBeat;
+		for (const [index, notes] of [
+			[new Note(3, barEnd - 6, barEnd, 150)],
+			[new Note(3, 0, 6, 50), new Note(1, 0, 6, 1)],
+		].entries()) {
+			const channel = new Channel();
+			const instrument = createModInstrument();
+			instrument.modulators[Config.modCount - 1 - 3] = tempo.index;
+			instrument.modulators[Config.modCount - 1 - 1] = Config.modulators.dictionary["next bar"].index;
+			channel.instruments.push(instrument);
+			const pattern = new Pattern();
+			pattern.notes.push(...notes);
+			channel.patterns.push(pattern);
+			channel.bars.push(...new Array<number>(song.barCount).fill(0));
+			channel.bars[index] = 1;
+			song.channels[song.pitchChannelCount + song.noiseChannelCount + index] = channel;
+		}
+		const synth = new Synth(song);
+		synth.samplesPerSecond = 48000;
+		synth.goToNextBar();
+		synth.goToNextBar();
+		synth.computeLatestModValues();
+		expect(synth.getModValue(tempo.index)).toBe(150 + tempo.convertRealFactor);
+		const frames = Math.ceil(
+			song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+		);
+		expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+	});
+
+	test("imported coincident tempo pins at the intro cutoff match rendering", () => {
+		const source = createTestSong();
+		source.loopStart = 1;
+		source.loopLength = 1;
+		const channelIndex = source.pitchChannelCount + source.noiseChannelCount;
+		const channel = source.channels[channelIndex];
+		channel.bars.fill(0);
+		channel.bars[0] = 1;
+		const pattern = channel.patterns[0];
+		const instrument = channel.instruments[pattern.instruments[0]];
+		const tempo = Config.modulators.dictionary.tempo;
+		instrument.modulators[Config.modCount - 1 - 3] = tempo.index;
+		instrument.modulators[Config.modCount - 1 - 1] = Config.modulators.dictionary["next bar"].index;
+		const json = source.toJsonObject();
+		json.ticksPerBeat = 96;
+		json.channels[channelIndex].patterns[0].notes = [
+			{
+				pitches: [3],
+				points: [
+					{ tick: 168, volume: 150, forMod: 1 },
+					{ tick: 216, volume: 150, forMod: 1 },
+				],
+			},
+			{
+				pitches: [3],
+				points: [
+					{ tick: 216, volume: 50, forMod: 1 },
+					{ tick: 217, volume: 150, forMod: 1 },
+					{ tick: 264, volume: 150, forMod: 1 },
+				],
+			},
+			{
+				pitches: [1],
+				points: [
+					{ tick: 216, volume: 1, forMod: 1 },
+					{ tick: 240, volume: 1, forMod: 1 },
+				],
+			},
+		];
+
+		const song = createTestSong();
+		song.fromJsonObject(json);
+		const note = song.getPattern(channelIndex, 0)?.notes.find(
+			note => note.pitches[0] === 3 && note.start === 54,
+		);
+		expect(note?.pins.map(pin => [note.start + pin.time, pin.size])).toEqual([
+			[54, 50],
+			[54, 150],
+			[66, 150],
+		]);
+		const synth = new Synth(song);
+		synth.samplesPerSecond = 48000;
+		synth.goToNextBar();
+		synth.computeLatestModValues();
+		expect(synth.getModValue(tempo.index)).toBe(150 + tempo.convertRealFactor);
+		const frames = Math.ceil(
+			song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+		);
+		expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+	});
+
+	test("tempo inherited from an imported negative-time note matches rendering", () => {
+		const source = createTestSong();
+		source.tempo = 160;
+		source.loopStart = 1;
+		source.loopLength = 1;
+		const channelIndex = source.pitchChannelCount + source.noiseChannelCount;
+		const channel = source.channels[channelIndex];
+		channel.bars.fill(0);
+		channel.bars[0] = 1;
+		const pattern = channel.patterns[0];
+		const tempo = Config.modulators.dictionary.tempo;
+		channel.instruments[pattern.instruments[0]].modulators[Config.modCount - 1 - 3] = tempo.index;
+		pattern.notes.push(new Note(3, -12, -6, 50));
+
+		const song = createTestSong();
+		song.fromJsonObject(source.toJsonObject());
+		const note = song.getPattern(channelIndex, 0)?.notes[0];
+		expect([note?.start, note?.end]).toEqual([-12, -6]);
+		const synth = new Synth(song);
+		synth.samplesPerSecond = 48000;
+		synth.goToNextBar();
+		synth.computeLatestModValues();
+		expect(synth.getModValue(tempo.index)).toBe(50 + tempo.convertRealFactor);
+		const frames = Math.ceil(
+			song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+		);
+		expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+	});
+
+	test("equal-end intro tempo prefers the first unmuted mod channel", () => {
+		const song = createTestSong();
+		song.loopStart = 1;
+		song.loopLength = 1;
+		song.modChannelCount = 2;
+		const tempo = Config.modulators.dictionary.tempo;
+		for (const [index, value] of [50, 150].entries()) {
+			const channel = new Channel();
+			const instrument = createModInstrument();
+			instrument.modulators[Config.modCount - 1 - 2] = tempo.index;
+			channel.instruments.push(instrument);
+			const pattern = new Pattern();
+			pattern.notes.push(new Note(2, 51, 64, value));
+			channel.patterns.push(pattern);
+			channel.bars.push(1, ...new Array<number>(song.barCount - 1).fill(0));
+			song.channels[song.pitchChannelCount + song.noiseChannelCount + index] = channel;
+		}
+		for (const muted of [false, true]) {
+			song.channels[song.pitchChannelCount + song.noiseChannelCount].muted = muted;
+			const synth = new Synth(song);
+			synth.samplesPerSecond = 48000;
+			synth.goToNextBar();
+			synth.computeLatestModValues();
+			expect(synth.getModValue(tempo.index)).toBe((muted ? 150 : 50) + tempo.convertRealFactor);
+			const frames = Math.ceil(
+				song.beatsPerBar * Config.partsPerBeat * Config.ticksPerPart * synth.getSamplesPerTick(),
+			);
+			expect(synth.getTotalSamples(false, false, 0)).toBe(frames);
+		}
+	});
+});
 
 describe("Category F: socket capability lookup", () => {
 	test("synth.ts imports getInstrumentCapability from socket/capability-lookup", () => {

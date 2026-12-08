@@ -32,7 +32,7 @@ Purpose: bun:test test files covering editor, synth, and shared modules.
 - `notes.test.ts`, Unit tests for note and pattern data structures
 - `note-mutation-fuzz.test.ts`, Randomized invariant checks for note pin mutations
 - `pattern-editor-contract.test.ts`, Structural contract tests for pattern-editor.ts rendering invariants (stale canvas path, SVG/canvas y-center alignment)
-- `pattern-editor.test.ts`, Behavioral tests for chronological note placement, cursor hit testing, and URL round-trip
+- `pattern-editor.test.ts`, Behavioral tests for note placement, wheel resizing and bent modulation lane preservation, cursor hit testing, and pattern order across URL and history round-trips
 - `loop-editor-contract.test.ts`, Structural contract tests for loop-editor.ts UI invariants (CSS class for disabled state, no inline opacity conflict) and song-editor.ts focus-steal listeners (mouseup blur buttons, keydown intercept Space on button/select)
 - `limiter-prompt.test.ts`, Behavioral, accessibility, transaction, lifecycle, and responsive CSS contracts for LimiterPrompt
 - `pmd-hue.test.ts`, Pure hue migration plus page-global scheduling, wake events, atomic restore, forced-dark persistence, and cleanup
@@ -46,7 +46,7 @@ Purpose: bun:test test files covering editor, synth, and shared modules.
 - `song-round-trip.test.ts`, Integration tests for song serialization round-trip encode/decode
 - `song-serialization.test.ts`, Unit tests for song serialization API and failure resilience
 - `synthesis.test.ts`, Unit tests for synthesis source string builders (chip, drum, effects, FM, FM6, harmonics, noise, picked-string, pulse, spectrum, supersaw)
-- `synth-contract.test.ts`, Systematic contract tests for extraction safety: generated-source drift (Category A), host interface snapshot rot (Category B), cross-field contamination (Category C), barrel export erosion (Category D)
+- `synth-contract.test.ts`, Synth API contract tests and loop-only export sample count versus rendered tempo at intro cutoffs
 - `deque.test.ts`, Unit tests for Deque<T> — FIFO/LIFO order, capacity expansion, index get/set/remove, empty errors
 - `fft.test.ts`, Unit tests for FFT module — scaleElementsByFactor, discreteFourierTransform, fastFourierTransform, forward/inverse real FFT round-trip
 - `tone.test.ts`, Unit tests for Tone — constructor, reset, state defaults

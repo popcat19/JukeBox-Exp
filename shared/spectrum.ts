@@ -9,9 +9,9 @@
 // - Dynamic amplification with slow-decay peak hold (no constant 80% fill)
 // - 60fps update rate, always clean regardless of project size
 
-import { forwardRealFourierTransform } from "./fft";
 import { ColorConfig } from "./color-config";
 import { events } from "./events";
+import { forwardRealFourierTransform } from "./fft";
 
 const FG_BANDS = 151;
 const BG_BANDS = 67;

@@ -86,7 +86,7 @@ import {
 	type ModRecordingSlider,
 } from "../changes";
 import { prettyNumber } from "../config/editor-config";
-import { type Change, ChangeSequence, type UndoableChange } from "../core/change";
+import { type Change, ChangeGroup, ChangeSequence, type UndoableChange } from "../core/change";
 import { frameScheduler } from "../core/frame-scheduler";
 import type { SongDocument } from "../song-document";
 import type { SongEditor } from "../song-editor";
@@ -4141,18 +4141,18 @@ export class PatternEditor {
 				if (newEnd > beatLength) newEnd = beatLength;
 				if (newEnd === note.end) return;
 			} else {
-				newStart = this._snapToMinDivision(note.start + delta * minDivision);
-				if (newStart >= newEnd) newStart = newEnd - minDivision;
-				if (newStart < 0) newStart = 0;
+				const snappedStart = this._snapToMinDivision(note.start - delta * minDivision);
+				const limit = delta < 0 ? Math.max(note.start, newEnd - minDivision) : note.start;
+				newStart = Math.max(0, Math.min(snappedStart, limit));
 				if (newStart === note.start) return;
 			}
 			if (this._pattern == null) return;
-			const sequence: ChangeSequence = new ChangeSequence();
-			sequence.append(
-				new ChangeNoteTruncate(this._doc, this._pattern, newStart, newEnd, note),
-			);
-			sequence.append(new ChangeNoteLength(this._doc, note, newStart, newEnd));
-			this._doc.record(sequence);
+			const pattern = this._pattern;
+			const isMod = this._doc.song.getChannelIsMod(this._doc.channel);
+			const resize = new ChangeGroup();
+			resize.append(this._truncateWheelNeighbors(pattern, note, newStart, newEnd, isMod));
+			resize.append(new ChangeNoteLength(this._doc, note, newStart, newEnd, isMod));
+			this._recordWheelResize(resize, pattern);
 			this._doc.notifier.notifyWatchers();
 			this._updateCursorStatus();
 			this._updatePreview();
@@ -5246,6 +5246,26 @@ export class PatternEditor {
 
 	private _pitchToPixelHeight(pitch: number): number {
 		return this._pitchHeight * (this._pitchCount - pitch - 0.5);
+	}
+
+	private _truncateWheelNeighbors(
+		pattern: Pattern,
+		note: Note,
+		start: number,
+		end: number,
+		isMod: boolean,
+	): ChangeNoteTruncate {
+		return new ChangeNoteTruncate(this._doc, pattern, start, end, note, false, isMod);
+	}
+
+	private _recordWheelResize(resize: ChangeGroup, pattern: Pattern): void {
+		// Wheel undo restores a song snapshot, not the splice indices invalidated by sorting.
+		if (this._doc.song.getChannelIsMod(this._doc.channel)) {
+			pattern.notes.sort((a, b) =>
+				a.start === b.start ? a.pitches[0] - b.pitches[0] : a.start - b.start,
+			);
+		}
+		this._doc.record(resize);
 	}
 
 	private _insertIndex(pattern: Pattern, note: Note): number {
