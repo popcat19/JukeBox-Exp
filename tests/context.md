@@ -32,6 +32,7 @@ Purpose: bun:test test files covering editor, synth, and shared modules.
 - `notes.test.ts`, Unit tests for note and pattern data structures
 - `note-mutation-fuzz.test.ts`, Randomized invariant checks for note pin mutations
 - `pattern-editor-contract.test.ts`, Structural contract tests for pattern-editor.ts rendering invariants (stale canvas path, SVG/canvas y-center alignment)
+- `pattern-editor.test.ts`, Behavioral tests for chronological note placement, cursor hit testing, and URL round-trip
 - `loop-editor-contract.test.ts`, Structural contract tests for loop-editor.ts UI invariants (CSS class for disabled state, no inline opacity conflict) and song-editor.ts focus-steal listeners (mouseup blur buttons, keydown intercept Space on button/select)
 - `limiter-prompt.test.ts`, Behavioral, accessibility, transaction, lifecycle, and responsive CSS contracts for LimiterPrompt
 - `pmd-hue.test.ts`, Pure hue migration plus page-global scheduling, wake events, atomic restore, forced-dark persistence, and cleanup

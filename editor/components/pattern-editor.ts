@@ -3156,7 +3156,7 @@ export class PatternEditor {
 				const pattern: Pattern | null = this._doc.getCurrentPattern(this._barOffset);
 				if (pattern == null) throw new Error();
 				sequence.append(
-					new ChangeNoteAdded(this._doc, pattern, note, this._cursor.curIndex),
+					new ChangeNoteAdded(this._doc, pattern, note, this._insertIndex(pattern, note)),
 				);
 
 				if (this._doc.prefs.enableNotePreview && !this._doc.synth.playing) {
@@ -5246,5 +5246,15 @@ export class PatternEditor {
 
 	private _pitchToPixelHeight(pitch: number): number {
 		return this._pitchHeight * (this._pitchCount - pitch - 0.5);
+	}
+
+	private _insertIndex(pattern: Pattern, note: Note): number {
+		// The preview can start before the cursor, especially where mod lanes overlap.
+		const nextIndex: number = pattern.notes.findIndex(
+			(other) =>
+				other.start > note.start ||
+				(other.start === note.start && other.pitches[0] > note.pitches[0]),
+		);
+		return nextIndex === -1 ? pattern.notes.length : nextIndex;
 	}
 }
