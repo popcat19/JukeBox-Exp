@@ -99,6 +99,7 @@ import type { Preferences } from "./core/preferences";
 import { type PromptEditorRefs, type PromptHost, PromptManager } from "./core/prompt-manager";
 
 import { MidiInputHandler } from "./io/midi-input";
+import type { NavigatorOpenOutcome } from "./navigator/contracts";
 import { NativePaneFactory } from "./navigator/native-panes";
 import { NavigatorDetachedHost } from "./navigator/navigator-detached-host";
 import { LegacyPromptPaneFactory } from "./navigator/navigator-route-host";
@@ -2345,8 +2346,8 @@ export class SongEditor
 				);
 				return result.available ? undefined : result.error;
 			},
-			open: (route) => this._navigatorRuntime.open(route),
-			onOpened: (route) => {
+			open: (route, observation) => this._navigatorRuntime.open(route, observation),
+			onAttachedOpen: (route) => {
 				this._lastPrompt = route.paneId;
 				this.doc.prompt = route.paneId;
 			},
@@ -2355,32 +2356,7 @@ export class SongEditor
 			},
 		},
 	});
-	private readonly _commandPalette = new CommandPalette(
-		{
-			getBarCount: () => this.doc.song.barCount,
-			openNavigator: (route) =>
-				this._applicationRouter.routePrompt(route.paneId, route.context),
-			goToBar: (bar) => {
-				this.doc.selection.setChannelBar(this.doc.channel, bar);
-				this.doc.selection.resetBoxSelection();
-				this.doc.synth.goToBar(bar);
-				this.doc.synth.snapToBar();
-			},
-			selectBars: (firstBar, lastBar) => {
-				this.doc.selection.setChannelBar(this.doc.channel, firstBar);
-				this.doc.selection.setTrackSelection(
-					firstBar,
-					lastBar,
-					this.doc.channel,
-					this.doc.channel,
-				);
-				this.doc.selection.scrollToEndOfSelection();
-			},
-		},
-		() => {
-			this.refocusStage();
-		},
-	);
+	private readonly _commandPalette = this._createCommandPalette();
 	private _highlightedInstrumentIndex: number = -1;
 	private _lastPrompt: string | null = null;
 	private _pendingPromptChange: { requested: string | null } | null = null;
@@ -2408,10 +2384,13 @@ export class SongEditor
 
 		const attempt = { requested };
 		this._pendingPromptChange = attempt;
-		const finish = (opened: boolean): void => {
+		const finish = (outcome: boolean | NavigatorOpenOutcome): void => {
 			if (this._pendingPromptChange !== attempt) return;
 			this._pendingPromptChange = null;
-			if (!opened && this.doc.prompt === requested) {
+			if (outcome === "focused-detached") {
+				this._lastPrompt = this._navigatorRuntime.attachedPaneId;
+			}
+			if (outcome !== true && outcome !== "attached" && this.doc.prompt === requested) {
 				this.doc.prompt = this._lastPrompt;
 			}
 			const queued = this._queuedPromptChange;
@@ -2424,10 +2403,15 @@ export class SongEditor
 			const operation =
 				requested === null
 					? this._closeNavigatorMode()
-					: this._applicationRouter.routePrompt(requested);
-			void operation.then(finish, () => {
-				finish(false);
-			});
+					: this._applicationRouter.routeNavigatorPrompt(requested);
+			void operation.then(
+				(outcome) => {
+					finish(outcome);
+				},
+				() => {
+					finish(false);
+				},
+			);
 		} catch {
 			finish(false);
 		}
@@ -4187,6 +4171,44 @@ export class SongEditor
 			return prompt.container.contains(document.activeElement);
 		}
 		return this._promptManager.shouldReceiveKeys();
+	}
+
+	private _createCommandPalette(): CommandPalette {
+		return new CommandPalette(
+			{
+				getBarCount: () => this.doc.song.barCount,
+				openNavigator: (route, observation) =>
+					this._applicationRouter.routeNavigatorPrompt(
+						route.paneId,
+						route.context,
+						observation,
+					),
+				goToBar: (bar) => {
+					this.doc.selection.setChannelBar(this.doc.channel, bar);
+					this.doc.selection.resetBoxSelection();
+					this.doc.synth.goToBar(bar);
+					this.doc.synth.snapToBar();
+				},
+				selectBars: (firstBar, lastBar) => {
+					this.doc.selection.setChannelBar(this.doc.channel, firstBar);
+					this.doc.selection.setTrackSelection(
+						firstBar,
+						lastBar,
+						this.doc.channel,
+						this.doc.channel,
+					);
+					this.doc.selection.scrollToEndOfSelection();
+				},
+			},
+			() => {
+				this.refocusStage();
+			},
+			() => {
+				if (document.activeElement === null || document.activeElement === document.body) {
+					this.refocusStage();
+				}
+			},
+		);
 	}
 
 	public refocusStage = (): void => {

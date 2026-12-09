@@ -4,8 +4,10 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { Window } from "happy-dom";
 import type { KeyboardHandlerHost } from "../editor/core/keyboard-handler";
 import type { PromptEditorRefs } from "../editor/core/prompt-manager";
+import type { DetachedPane } from "../editor/navigator/navigator-runtime";
 import type { SongEditor } from "../editor/song-editor";
 
 const loadModules = async () => ({
@@ -18,6 +20,7 @@ const loadModules = async () => ({
 	...(await import("../editor/navigator/navigator-shell")),
 	...(await import("../editor/navigator/navigator-route-host")),
 	...(await import("../editor/navigator/native-panes")),
+	...(await import("../editor/components/command-palette")),
 });
 
 let modules: Awaited<ReturnType<typeof loadModules>>;
@@ -35,6 +38,7 @@ interface PromptWiring {
 	_lastPrompt: string | null;
 	_onDocPromptChange(): void;
 	_closeNavigatorMode(): Promise<boolean>;
+	_createCommandPalette(): InstanceType<typeof modules.CommandPalette>;
 }
 
 function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
@@ -108,19 +112,24 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 		native.supports(route) ? native.create(route) : legacy.create(route),
 	);
 	const routes: string[] = [];
+	const openerEffects: string[] = [];
 	const shortcuts: string[] = [];
 	const router = new modules.ApplicationRouter({
 		openGlobal: ({ scope }) => manager.open(scope),
 		navigator: {
-			open: async (route) => {
+			open: async (route, observation) => {
 				routes.push(route.paneId);
 				await beforeNavigatorOpen();
-				return runtime.open(route);
+				return runtime.open(route, observation);
 			},
-			onOpened: (route) => {
+			onAttachedOpen: (route) => {
+				openerEffects.push(`publish:${route.paneId}`);
 				editor._lastPrompt = doc.prompt = route.paneId;
 			},
-			focus: () => shell.focus(),
+			focus: () => {
+				openerEffects.push("focus");
+				shell.focus();
+			},
 		},
 	});
 	const fields = {
@@ -186,7 +195,9 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 		songTitleInputBox,
 		shell,
 		routes,
+		openerEffects,
 		router,
+		runtime,
 		manager,
 		shortcuts,
 		async dispose() {
@@ -231,10 +242,462 @@ async function flushPromptChanges(doc: SongEditor["doc"]): Promise<void> {
 	doc.notifier.notifyWatchers();
 }
 
+const browserRoute = { paneId: "instrumentBrowser" };
+
+function openBrowserFromPalette(palette: InstanceType<typeof modules.CommandPalette>): void {
+	palette.open();
+	const input = palette.container.querySelector("input")!;
+	input.value = "instruments";
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+	press(input, "Enter");
+}
+
+function openerFocus(type: "focus" | "blur"): void {
+	// Happy DOM does not model switching top-level browser windows.
+	window.dispatchEvent(new FocusEvent(type));
+}
+
+
+async function detachInstrumentBrowser(
+	{ router, runtime }: Pick<ReturnType<typeof setup>, "router" | "runtime">,
+	host: InstanceType<typeof modules.NavigatorShell>,
+	focus: () => void,
+): Promise<DetachedPane> {
+	await router.routePrompt(browserRoute.paneId);
+	const detached = await runtime.detach(
+		(owner, _host, close) => ({ identity: owner.identity, focus, close }),
+		host,
+	);
+	if (detached === null) throw new Error("Instrument Browser did not detach");
+	return detached;
+}
+
+async function popOutInstrumentBrowser(
+	fixture: ReturnType<typeof setup>,
+	requestFocus: (activate: () => void) => void,
+) {
+	const popup = new Window();
+	let focused = false;
+	popup.document.hasFocus = () => focused;
+	const activate = () => {
+		focused = true;
+		popup.dispatchEvent(new popup.FocusEvent("focus"));
+	};
+	popup.focus = () => requestFocus(activate);
+	await fixture.router.routePrompt(browserRoute.paneId);
+	const open = window.open;
+	window.open = (() => popup) as unknown as typeof window.open;
+	try {
+		fixture.editor.popoutCurrentPrompt();
+	} finally {
+		window.open = open;
+	}
+	await flushPromptChanges(fixture.doc);
+	const detached = fixture.runtime.findDetached(browserRoute);
+	if (detached === null) throw new Error("Instrument Browser did not detach");
+	return { popup, detached, activate };
+}
+
 const scopes = [
 	["stringSustain", ".sustainPrompt"],
 	["sampleLoadingStatus", ".sampleLoadingStatusPrompt"],
 ] as const;
+
+describe("SongEditor detached Navigator routing", () => {
+	for (const [attached, returnTiming] of [
+		["addExternal", "early return"], ["addExternal", "early blur"], [null, "late blur"],
+	] as const) {
+		test(`palette return restores stage with attached: ${attached}, ${returnTiming}`, async () => {
+			const fixture = setup();
+			const { editor, doc, mainLayer, router, runtime, shell, routes, openerEffects, dispose } = fixture;
+			const palette = editor._createCommandPalette();
+			mainLayer.append(palette.container);
+			try {
+				await popOutInstrumentBrowser(fixture, (activate) => {
+					if (returnTiming !== "late blur") openerFocus("blur");
+					activate();
+					if (returnTiming === "early return") openerFocus("focus");
+				});
+				if (attached === null) await editor._closeNavigatorMode();
+				else await router.routePrompt(attached);
+				const pane = shell.container.querySelector("[data-navigator-scope]");
+				openerEffects.length = 0;
+				routes.length = 0;
+				const stageFocuses: Event[] = [];
+				mainLayer.addEventListener("focus", (event) => stageFocuses.push(event));
+				openBrowserFromPalette(palette);
+				await flushPromptChanges(doc);
+				expect(palette.isOpen).toBeFalse();
+				if (returnTiming !== "early return") {
+					expect(stageFocuses).toHaveLength(0);
+					if (returnTiming === "late blur") openerFocus("blur");
+					openerFocus("focus");
+				}
+				expect(document.activeElement === mainLayer).toBeTrue();
+				expect(stageFocuses).toHaveLength(1);
+				expect(runtime.attachedPaneId).toBe(attached);
+				expect(shell.container.querySelector("[data-navigator-scope]") === pane).toBeTrue();
+				expect(openerEffects).toEqual([]);
+				const event = press(document.activeElement as HTMLElement, "o", { keyCode: 79, ctrlKey: true });
+				expect(event.defaultPrevented).toBeTrue();
+				expect(routes).toEqual([browserRoute.paneId, "import"]);
+			} finally {
+				palette.close();
+				await runtime.findDetached(browserRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const activation of ["no-op", "later same popup", "wrong popup", "exit"] as const) {
+		test(`palette return is not armed after ${activation}`, async () => {
+			const fixture = setup();
+			const { editor, doc, mainLayer, runtime, dispose } = fixture;
+			const palette = editor._createCommandPalette();
+			mainLayer.append(palette.container);
+			const other = new Window();
+			try {
+				const { activate, detached } = await popOutInstrumentBrowser(fixture, (confirm) => {
+					if (activation === "exit") confirm();
+					if (activation === "wrong popup") other.document.body.focus();
+				});
+				await editor._closeNavigatorMode();
+				openBrowserFromPalette(palette);
+				await flushPromptChanges(doc);
+				expect(palette.isOpen).toBeFalse();
+				if (activation === "exit") await detached.close();
+				openerFocus("blur");
+				if (activation === "later same popup") activate();
+				openerFocus("focus");
+				expect(document.activeElement === document.body).toBeTrue();
+			} finally {
+				await other.happyDOM.close();
+				palette.close();
+				await runtime.findDetached(browserRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const interaction of [
+		"new palette", "pointer", "key", "focus without blur", "focusin",
+		"focused title", "focused attached control", "focused standalone control",
+	] as const) {
+		test(`detached recovery does not outlive ${interaction}`, async () => {
+			const fixture = setup();
+			const { editor, doc, mainLayer, songTitleInputBox, router, runtime, shell, manager, dispose } = fixture;
+			const palette = editor._createCommandPalette();
+			mainLayer.append(palette.container);
+			try {
+				await popOutInstrumentBrowser(fixture, (activate) => activate());
+				await editor._closeNavigatorMode();
+				let control: HTMLElement = songTitleInputBox;
+				if (interaction === "focused attached control") {
+					await router.routePrompt("addExternal");
+					control = shell.container.querySelector<HTMLElement>("[data-navigator-scope] input")!;
+				} else if (interaction === "focused standalone control") {
+					await router.routePrompt("stringSustain");
+					control = manager.standalonePrompt!.container.querySelector("button")!;
+				}
+				openBrowserFromPalette(palette);
+				await flushPromptChanges(doc);
+				expect(palette.isOpen).toBeFalse();
+				if (interaction === "new palette") {
+					palette.open();
+					escape(document.activeElement as HTMLElement);
+					mainLayer.blur();
+				} else if (interaction === "pointer") {
+					document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+				} else if (interaction === "key") {
+					press(document.body, "Tab");
+				} else if (interaction === "focus without blur") {
+					openerFocus("focus");
+					expect(document.activeElement === document.body).toBeTrue();
+				} else {
+					if (interaction !== "focusin") openerFocus("blur");
+					if (interaction === "focused title") songTitleInputBox.value = "selected title";
+					control.focus();
+					if (interaction === "focused title") songTitleInputBox.setSelectionRange(1, 6);
+					if (interaction !== "focusin") openerFocus("focus");
+					expect(document.activeElement === control).toBeTrue();
+					if (interaction === "focused title") {
+						expect([songTitleInputBox.selectionStart, songTitleInputBox.selectionEnd]).toEqual([1, 6]);
+					}
+					control.blur();
+				}
+				openerFocus("blur");
+				openerFocus("focus");
+				expect(document.activeElement === document.body).toBeTrue();
+			} finally {
+				palette.close();
+				await runtime.findDetached(browserRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	test("a canceled in-flight detached command cannot close or arm recovery for a newer palette", async () => {
+		let gate: Promise<void> | undefined;
+		const fixture = setup(async () => { await gate; });
+		const { editor, doc, mainLayer, runtime, dispose } = fixture;
+		const palette = editor._createCommandPalette();
+		mainLayer.append(palette.container);
+		const pending = Promise.withResolvers<void>();
+		try {
+			await popOutInstrumentBrowser(fixture, (activate) => {
+				openerFocus("blur");
+				activate();
+			});
+			await editor._closeNavigatorMode();
+			gate = pending.promise;
+			openBrowserFromPalette(palette);
+			escape(document.activeElement as HTMLElement);
+			palette.open();
+			const input = document.activeElement as HTMLInputElement;
+			input.value = "goToBar 1";
+			pending.resolve();
+			await flushPromptChanges(doc);
+			expect(palette.isOpen).toBeTrue();
+			expect(document.activeElement === input).toBeTrue();
+			expect(input.value).toBe("goToBar 1");
+			escape(input);
+			mainLayer.blur();
+			openerFocus("focus");
+			expect(document.activeElement === document.body).toBeTrue();
+		} finally {
+			pending.resolve();
+			palette.close();
+			await runtime.findDetached(browserRoute)?.close();
+			await dispose();
+		}
+	});
+
+	for (const attached of ["addExternal", null] as const) {
+		for (const source of ["direct", "route", "document", "palette"] as const) {
+			test(`${source} reopen focuses only detached Instrument Browser with attached: ${attached}`, async () => {
+				const { editor, doc, songTitleInputBox, mainLayer, shell, router, runtime, openerEffects, routes, dispose } = setup();
+				const detachedHost = new modules.NavigatorShell("Detached");
+				let detachedFocuses = 0;
+				let stageRefocuses = 0;
+				const palette = new modules.CommandPalette({
+					getBarCount: () => doc.song.barCount,
+					openNavigator: (route) => router.routeNavigatorPrompt(route.paneId, route.context),
+					goToBar: () => {},
+					selectBars: () => {},
+				}, () => {
+					stageRefocuses++;
+					mainLayer.focus();
+				});
+				mainLayer.append(palette.container);
+				try {
+					await detachInstrumentBrowser({ router, runtime }, detachedHost, () => {
+						detachedFocuses++;
+					});
+					// Explicit attached close establishes a null mirror without changing detach behavior.
+					if (attached === null) await editor._closeNavigatorMode();
+					else await router.routePrompt(attached);
+					await flushPromptChanges(doc);
+					const attachedRoot = shell.container.querySelector("[data-navigator-scope]");
+					const detachedRoot = detachedHost.container.querySelector("[data-navigator-scope]");
+					expect(attachedRoot?.getAttribute("data-navigator-scope") ?? null).toBe(attached);
+					expect(detachedRoot?.getAttribute("data-navigator-scope")).toBe(browserRoute.paneId);
+					openerEffects.length = 0;
+					routes.length = 0;
+					songTitleInputBox.focus();
+					if (source === "direct") editor.openPresetSelector();
+					else if (source === "route") expect(await router.routePrompt(browserRoute.paneId)).toBeTrue();
+					else if (source === "document") doc.prompt = browserRoute.paneId;
+					else {
+						openBrowserFromPalette(palette);
+					}
+					await flushPromptChanges(doc);
+					expect(detachedFocuses).toBe(1);
+					expect(openerEffects).toEqual([]);
+					expect(routes).toEqual([browserRoute.paneId]);
+					expect(doc.prompt).toBe(attached);
+					expect(editor._lastPrompt).toBe(attached);
+					expect(shell.container.querySelector("[data-navigator-scope]") === attachedRoot).toBeTrue();
+					expect(detachedHost.container.querySelector("[data-navigator-scope]") === detachedRoot).toBeTrue();
+					expect(shell.container.hidden).toBe(attached === null);
+					expect(palette.isOpen).toBeFalse();
+					expect(stageRefocuses).toBe(0);
+					if (source !== "palette") expect(document.activeElement === songTitleInputBox).toBeTrue();
+					else expect(document.activeElement === songTitleInputBox).toBeFalse();
+				} finally {
+					await runtime.findDetached(browserRoute)?.close();
+					detachedHost.dispose();
+					await dispose();
+				}
+			});
+		}
+	}
+
+	for (const queueReopen of [false, true]) {
+		test(`detached document activation clears the stale mirror before Add Samples reopen (queued: ${queueReopen})`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => (blocked ? gate.promise : Promise.resolve()));
+			const { doc, editor, router, runtime, shell, routes, openerEffects, dispose } = fixture;
+			const browserHost = new modules.NavigatorShell("Detached browser");
+			const samplesHost = new modules.NavigatorShell("Detached samples");
+			const samplesRoute = { paneId: "addExternal" };
+			let detachedFocuses = 0;
+			try {
+				await detachInstrumentBrowser(fixture, browserHost, () => {
+					detachedFocuses++;
+				});
+				await router.routePrompt(samplesRoute.paneId);
+				await runtime.detach(
+					(owner, _host, close) => ({ identity: owner.identity, focus: () => {}, close }),
+					samplesHost,
+				);
+				await flushPromptChanges(doc);
+				expect(shell.container.hidden).toBeTrue();
+				expect(doc.prompt).toBe(samplesRoute.paneId);
+				expect(editor._lastPrompt).toBe(samplesRoute.paneId);
+				routes.length = 0;
+				openerEffects.length = 0;
+
+				blocked = queueReopen;
+				doc.prompt = browserRoute.paneId;
+				doc.notifier.notifyWatchers();
+				if (!queueReopen) {
+					await flushPromptChanges(doc);
+					expect(detachedFocuses).toBe(1);
+					expect(openerEffects).toEqual([]);
+					expect(doc.prompt).toBeNull();
+					expect(editor._lastPrompt).toBeNull();
+				}
+				expect(await runtime.findDetached(samplesRoute)?.close()).toBeTrue();
+				doc.prompt = samplesRoute.paneId;
+				doc.notifier.notifyWatchers();
+				gate.resolve();
+				await flushPromptChanges(doc);
+				expect(detachedFocuses).toBe(1);
+				expect(routes).toEqual([browserRoute.paneId, samplesRoute.paneId]);
+				expect(openerEffects).toEqual([`publish:${samplesRoute.paneId}`, "focus"]);
+				expect(shell.container.querySelector("[data-navigator-scope]")?.getAttribute("data-navigator-scope")).toBe(samplesRoute.paneId);
+				expect(doc.prompt).toBe(samplesRoute.paneId);
+			} finally {
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached(browserRoute)?.close();
+				await runtime.findDetached(samplesRoute)?.close();
+				browserHost.dispose();
+				samplesHost.dispose();
+				await dispose();
+			}
+		});
+	}
+
+	test("a different context opens independently and same attached identity still focuses and publishes", async () => {
+		const fixture = setup();
+		const { doc, editor, router, runtime, shell, openerEffects, songTitleInputBox, dispose } = fixture;
+		const host = new modules.NavigatorShell("Detached");
+		let detachedFocuses = 0;
+		try {
+			await detachInstrumentBrowser(fixture, host, () => { detachedFocuses++; });
+			const detachedRoot = host.container.querySelector("[data-navigator-scope]");
+			const context = { instrument: 0 };
+			expect(await router.routePrompt(browserRoute.paneId, context)).toBeTrue();
+			const attachedRoot = shell.container.querySelector("[data-navigator-scope]");
+			expect(attachedRoot?.getAttribute("data-navigator-scope")).toBe(browserRoute.paneId);
+			expect(attachedRoot === detachedRoot).toBeFalse();
+			openerEffects.length = 0;
+			songTitleInputBox.focus();
+			expect(await router.routePrompt(browserRoute.paneId, context)).toBeTrue();
+			expect(openerEffects).toEqual([`publish:${browserRoute.paneId}`, "focus"]);
+			expect(shell.container.querySelector("[data-navigator-scope]") === attachedRoot).toBeTrue();
+			expect(detachedFocuses).toBe(0);
+			expect(doc.prompt).toBe(browserRoute.paneId);
+			expect(editor._lastPrompt).toBe(browserRoute.paneId);
+		} finally {
+			await runtime.findDetached(browserRoute)?.close();
+			host.dispose();
+			await dispose();
+		}
+	});
+
+	test("detached activation bypasses dirty attached veto, but replacement consults it", async () => {
+		const fixture = setup();
+		const { doc, router, runtime, shell, openerEffects, dispose } = fixture;
+		const host = new modules.NavigatorShell("Detached");
+		let detachedFocuses = 0;
+		let vetoChecks = 0;
+		const originalConfirm = window.confirm;
+		try {
+			await detachInstrumentBrowser(fixture, host, () => { detachedFocuses++; });
+			await router.routePrompt("addExternal");
+			await flushPromptChanges(doc);
+			const attachedRoot = shell.container.querySelector("[data-navigator-scope]")!;
+			const buttons = Array.from(attachedRoot.querySelectorAll("button"));
+			buttons.find((button) => button.textContent === "Add multiple")!.click();
+			attachedRoot.querySelector("textarea")!.value = "https://example.com/unsaved.wav";
+			buttons.find((button) => button.textContent === "Add URLs")!.click();
+			window.confirm = () => {
+				vetoChecks++;
+				return false;
+			};
+			openerEffects.length = 0;
+			await router.routePrompt(browserRoute.paneId);
+			expect(detachedFocuses).toBe(1);
+			expect(vetoChecks).toBe(0);
+			doc.prompt = "keyboardShortcuts";
+			await flushPromptChanges(doc);
+			expect(vetoChecks).toBe(1);
+			expect(openerEffects).toEqual([]);
+			expect(doc.prompt).toBe("addExternal");
+			expect(shell.container.querySelector("[data-navigator-scope]") === attachedRoot).toBeTrue();
+		} finally {
+			window.confirm = () => true;
+			try {
+				await runtime.findDetached(browserRoute)?.close();
+				host.dispose();
+				await dispose();
+			} finally {
+				window.confirm = originalConfirm;
+			}
+		}
+	});
+
+	for (const queued of ["keyboardShortcuts", null]) {
+		test(`detached document activation preserves queued attached intent: ${queued}`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => blocked ? gate.promise : Promise.resolve());
+			const { doc, editor, router, runtime, shell, routes, openerEffects, dispose } = fixture;
+			const host = new modules.NavigatorShell("Detached");
+			let detachedFocuses = 0;
+			try {
+				await detachInstrumentBrowser(fixture, host, () => { detachedFocuses++; });
+				await router.routePrompt("addExternal");
+				await flushPromptChanges(doc);
+				routes.length = 0;
+				openerEffects.length = 0;
+				blocked = true;
+				doc.prompt = browserRoute.paneId;
+				doc.notifier.notifyWatchers();
+				expect(routes).toEqual([browserRoute.paneId]);
+				doc.prompt = queued;
+				doc.notifier.notifyWatchers();
+				gate.resolve();
+				await flushPromptChanges(doc);
+				expect(detachedFocuses).toBe(1);
+				expect(openerEffects).toEqual(queued === null ? [] : [`publish:${queued}`, "focus"]);
+				expect(routes).toEqual(queued === null ? [browserRoute.paneId] : [browserRoute.paneId, queued]);
+				expect(doc.prompt).toBe(queued);
+				expect(editor._lastPrompt).toBe(queued);
+				expect(shell.container.hidden).toBe(queued === null);
+			} finally {
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached(browserRoute)?.close();
+				host.dispose();
+				await dispose();
+			}
+		});
+	}
+});
 
 describe("SongEditor standalone prompt routing", () => {
 	for (const queued of ["tipPromptScope", null]) {

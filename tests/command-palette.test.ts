@@ -54,7 +54,7 @@ function setup(): {
 			routes.push(route.paneId);
 			state.prompt = route.paneId;
 			state.focus = "navigator";
-			return Promise.resolve();
+			return Promise.resolve("attached");
 		},
 		goToBar: (bar) => {
 			visits.push(bar);
@@ -165,7 +165,7 @@ describe("command palette", () => {
 			navigator: {
 				open: (route) => {
 					identities.push(canonicalRouteIdentity(route));
-					return Promise.resolve(true);
+					return Promise.resolve("attached");
 				},
 				focus: () => {},
 			},
@@ -398,6 +398,35 @@ describe("command palette", () => {
 		expect(refocuses).toBe(0);
 	});
 
+	test("a denied Navigator command keeps the palette open and focused", async () => {
+		let closeCalls = 0;
+		const palette = new CommandPalette(
+			{
+				getBarCount: () => 64,
+				openNavigator: () => Promise.resolve("denied"),
+				goToBar: () => {},
+				selectBars: () => {},
+			},
+			() => { closeCalls++; },
+			() => { closeCalls++; },
+		);
+		document.body.append(palette.container);
+		try {
+			palette.open();
+			const input = palette.container.querySelector("input")!;
+			input.value = "instruments";
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+			enter(input);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(palette.isOpen).toBeTrue();
+			expect(palette.container.querySelector('[role="alert"]')?.textContent).toContain("unavailable");
+			expect(document.activeElement === input).toBeTrue();
+			expect(closeCalls).toBe(0);
+		} finally {
+			palette.container.remove();
+		}
+	});
+
 	test("in-flight execution ignores repeated Enter", async () => {
 		let resolveRoute: (() => void) | undefined;
 		let routeCalls = 0;
@@ -405,7 +434,7 @@ describe("command palette", () => {
 			getBarCount: () => 64,
 			openNavigator: () => {
 				routeCalls++;
-				return new Promise<void>((resolve) => { resolveRoute = resolve; });
+				return new Promise<"attached">((resolve) => { resolveRoute = () => resolve("attached"); });
 			},
 			goToBar: () => {}, selectBars: () => {},
 		};

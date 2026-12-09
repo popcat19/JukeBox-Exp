@@ -29,7 +29,7 @@ function context(barCount = 64): {
 			getBarCount: () => barCount,
 			openNavigator: (route) => {
 				routes.push(route);
-				return Promise.resolve();
+				return Promise.resolve("attached");
 			},
 			goToBar: (bar) => visits.push(bar),
 			selectBars: (first, last) => selections.push([first, last]),

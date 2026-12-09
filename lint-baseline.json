@@ -163,7 +163,7 @@
 		{
 			"key": "biome:editor/song-editor.ts",
 			"count": 1,
-			"hash": "614668ea448d1f01529ade61c10de212222ea466b067a90a1c790704f1ff875e"
+			"hash": "922d2bb4affa5ee6f755cffaeeda4bd016ac92af68d1b62636ff20d87e7656e7"
 		},
 		{
 			"key": "biome:editor/ui/array-buffer-writer.ts",
@@ -498,7 +498,7 @@
 		{
 			"key": "eslint:editor/components/command-palette.ts",
 			"count": 6,
-			"hash": "c7251aa29a8bd03556a1b179cfbb09f5447251c57cbc79e5c3fe32744e5d841e"
+			"hash": "94d2c318f3717e0a9ec37a94a4ae6bc466993d7cbab6c8b81a092788c427b5c0"
 		},
 		{
 			"key": "eslint:editor/components/editor-layout.ts",
@@ -778,12 +778,12 @@
 		{
 			"key": "eslint:editor/navigator/command-registry.ts",
 			"count": 2,
-			"hash": "7e1811b907040708d71e4496715b4259b6e397351e7761e8351c81d1fbdcfdee"
+			"hash": "6707d6aff4aed107668890bf0914fae1f0511c8c071d6e3456e51a654972e2ef"
 		},
 		{
 			"key": "eslint:editor/navigator/contracts.ts",
 			"count": 1,
-			"hash": "4165fc879493d457135e2dd5c101db151be38c1737ccc3b2730cb8d932e1b9ca"
+			"hash": "ab52bb8f0cf97d9885ac08ce73ec18fd251448d86c1c0e4da4d98d6853fbedde"
 		},
 		{
 			"key": "eslint:editor/navigator/navigator-shell.ts",
@@ -1053,7 +1053,7 @@
 		{
 			"key": "eslint:editor/song-editor.ts",
 			"count": 51,
-			"hash": "1a86c6ec63f020931e4e96d6156077621dd3e9e8c49ee24f493b96f19916c368"
+			"hash": "330842507e2d741245f83b2d1c9021c8314de07d521898f348701c0166dc6ccb"
 		},
 		{
 			"key": "eslint:editor/ui/array-buffer-reader.ts",

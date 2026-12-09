@@ -1,7 +1,7 @@
 // Purpose: Hosts one Navigator pane in a same-origin detached browser window.
 
 import { PopoutDocumentSync } from "../core/popout-document-sync";
-import type { PaneHost, PaneRoot } from "./contracts";
+import type { DetachedFocusObservation, PaneHost, PaneRoot } from "./contracts";
 import type { DetachedPane } from "./navigator-runtime";
 import type { PaneOwner } from "./ownership";
 
@@ -15,7 +15,9 @@ export class NavigatorDetachedHost implements PaneHost {
 	private readonly documentSync: PopoutDocumentSync;
 	private closeClick: (() => void) | null = null;
 	private closeRequest: (() => Promise<boolean>) | null = null;
+	private cancelFocusReturn: (() => void) | undefined;
 	private readonly pagehide = (event: PageTransitionEvent): void => {
+		this.cancelFocusReturn?.();
 		if (event.persisted || this.disposed) return;
 		const forceClose = this.forceClose;
 		this.dispose();
@@ -105,6 +107,32 @@ export class NavigatorDetachedHost implements PaneHost {
 		if (root.element.parentNode === this.content) root.element.remove();
 	}
 
+	private requestFocus(observation?: DetachedFocusObservation): void {
+		this.cancelFocusReturn?.();
+		if (!observation || observation.signal.aborted) {
+			this.win.focus();
+			return;
+		}
+		const popupDocument = this.body.ownerDocument;
+		const isOpen = (): boolean => !this.disposed && !this.win.closed;
+		const wasFocused = popupDocument.hasFocus();
+		this.cancelFocusReturn = () => {
+			observation.cancel();
+		};
+		observation.signal.addEventListener(
+			"abort",
+			() => {
+				this.cancelFocusReturn = undefined;
+			},
+			{ once: true },
+		);
+		observation.start();
+		this.win.focus();
+		// A later focus event cannot distinguish delayed activation from manual window switching.
+		if (isOpen() && !wasFocused && popupDocument.hasFocus()) observation.confirm(isOpen);
+		else observation.cancel();
+	}
+
 	bind(
 		owner: PaneOwner,
 		close: () => Promise<boolean>,
@@ -114,8 +142,8 @@ export class NavigatorDetachedHost implements PaneHost {
 		let closeFlight: Promise<boolean> | null = null;
 		const pane: DetachedPane = {
 			identity: owner.identity,
-			focus: () => {
-				this.win.focus();
+			focus: (observation) => {
+				this.requestFocus(observation);
 			},
 			close: () => {
 				if (closeFlight !== null) return closeFlight;
@@ -156,6 +184,7 @@ export class NavigatorDetachedHost implements PaneHost {
 	private dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
+		this.cancelFocusReturn?.();
 		this.documentSync.dispose();
 		this.content.removeEventListener("keydown", this.handleCloseKey);
 		this.content.removeEventListener("contextmenu", this.handleCloseContextMenu);

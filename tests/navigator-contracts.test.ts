@@ -848,11 +848,13 @@ describe("navigator runtime", () => {
 		const effects: string[] = [];
 		let factoryCalls = 0;
 		const runtime = new NavigatorRuntime(new NavigatorShell(), (route) => { factoryCalls++; return runtimeOwner(route, effects); });
-		await runtime.open({ paneId: "first" });
+		const first = { paneId: "first" };
+		await runtime.open(first);
 		await runtime.detach((owner, _host, close) => ({ identity: owner.identity, focus: owner.focus, close }), new NavigatorShell());
-		await runtime.open({ paneId: "first" });
+		expect(await runtime.open(first)).toBe("focused-detached");
+		expect(await runtime.openThen(first, () => effects.push("deliver:first"))).toBeTrue();
 		expect(factoryCalls).toBe(1);
-		expect(effects).toContain("focus:first");
+		expect(effects).toEqual(["mount:first", "focus:first", "focus:first"]);
 	});
 
 	test("existing attached route focuses without constructing duplicate", async () => {
@@ -878,7 +880,7 @@ describe("navigator runtime", () => {
 		});
 		const exportOpen = runtime.open({ paneId: "export" });
 		expect(await importOpen).toBeTrue();
-		expect(await exportOpen).toBeTrue();
+		expect(await exportOpen).toBe("attached");
 		expect(effects).toEqual(["mount:import", "deliver:import", "focus:import"]);
 	});
 
@@ -893,7 +895,7 @@ describe("navigator runtime", () => {
 			return next;
 		});
 		await runtime.open({ paneId: "first" });
-		expect(await runtime.open({ paneId: "second" })).toBeFalse();
+		expect(await runtime.open({ paneId: "second" })).toBe("denied");
 		expect(factoryCalls).toBe(1);
 		expect(effects).toEqual(["mount:first"]);
 	});
@@ -2520,7 +2522,7 @@ describe("Navigator close gestures", () => {
 		runtime = new NavigatorRuntime(shell, (route) =>
 			createPromptPaneOwner(route, prompt, () => runtime.closeNavigator(), () => Promise.resolve()),
 		);
-		expect(await runtime.open({ paneId: "escape-child" })).toBeTrue();
+		expect(await runtime.open({ paneId: "escape-child" })).toBe("attached");
 		prompt.container.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "Escape", bubbles: true, cancelable: true,
 		}));
@@ -3200,8 +3202,8 @@ describe("flattened Navigator routes", () => {
 		Object.defineProperty(globalThis, "document", { configurable: true, value: new Window().document });
 		const shell = new NavigatorShell();
 		const runtime = new NavigatorRuntime(shell, (route) => makeOwner(route, [], "deny"));
-		expect(await runtime.open({ paneId: "customTheme", context: { slot: 1 } })).toBeTrue();
-		expect(await runtime.open({ paneId: "customThemeRaw", context: { slot: 1 } })).toBeFalse();
+		expect(await runtime.open({ paneId: "customTheme", context: { slot: 1 } })).toBe("attached");
+		expect(await runtime.open({ paneId: "customThemeRaw", context: { slot: 1 } })).toBe("denied");
 		expect(shell.container.querySelector("[data-navigator-scope='customTheme']") !== null).toBeTrue();
 		expect(shell.container.querySelector("[data-route-id='customTheme']")?.getAttribute("aria-current")).toBe("page");
 	});

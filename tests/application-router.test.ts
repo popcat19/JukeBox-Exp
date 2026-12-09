@@ -9,7 +9,7 @@ import {
 	ApplicationRouter,
 	type GlobalApplicationRoute,
 } from "../editor/core/application-router";
-import type { PaneRoute } from "../editor/navigator/contracts";
+import type { NavigatorOpenOutcome, PaneRoute } from "../editor/navigator/contracts";
 import { canonicalRouteIdentity } from "../editor/navigator/route-identity";
 
 function mutableContext(): { channel: number; filters: number[] } {
@@ -38,7 +38,7 @@ describe("application router", () => {
 		const router = new ApplicationRouter({
 			openGlobal: () => undefined,
 			navigator: {
-				open: (route) => { opened.push(route); return Promise.resolve(true); },
+				open: (route) => { opened.push(route); return Promise.resolve("attached"); },
 				focus: () => { focusCount++; },
 			},
 		});
@@ -68,9 +68,9 @@ describe("application router", () => {
 			navigator: {
 				open: () => {
 					promptState = null;
-					return Promise.resolve(true);
+					return Promise.resolve("attached");
 				},
-				onOpened: (route) => {
+				onAttachedOpen: (route) => {
 					promptState = route.paneId;
 					committed.push(route);
 				},
@@ -89,7 +89,7 @@ describe("application router", () => {
 		const router = new ApplicationRouter({
 			openGlobal: (route) => { globals.push(route); return true; },
 			navigator: {
-				open: (route) => { opened.push(route); return Promise.resolve(true); },
+				open: (route) => { opened.push(route); return Promise.resolve("attached"); },
 				focus: () => { focusCount++; },
 			},
 		});
@@ -119,7 +119,7 @@ describe("application router", () => {
 			navigator: {
 				open: (route) => {
 					opened.push(route);
-					return Promise.resolve(true);
+					return Promise.resolve("attached");
 				},
 				focus: () => {},
 			},
@@ -153,7 +153,7 @@ describe("application router", () => {
 		const router = new ApplicationRouter({
 			openGlobal: () => undefined,
 			navigator: {
-				open: (route) => { opened.push(route); return Promise.resolve(true); },
+				open: (route) => { opened.push(route); return Promise.resolve("attached"); },
 				focus: () => {},
 			},
 		});
@@ -214,7 +214,9 @@ describe("application router", () => {
 		const manager = readFileSync("editor/core/prompt-manager.ts", "utf8");
 		expect(songEditor).toContain("new NavigatorRuntime(");
 		expect(songEditor).toContain("this._promptContainer.append(this._navigatorShell.container);");
-		expect(songEditor).toContain("open: (route) => this._navigatorRuntime.open(route)");
+		expect(songEditor).toContain(
+			"open: (route, observation) => this._navigatorRuntime.open(route, observation)",
+		);
 		expect(songEditor).toContain("this.doc.prompt = route.paneId;");
 		expect(songEditor).toContain("this._promptManager.handleImportFile(file, rafWin);");
 		expect(songEditor).not.toContain('_navigatorRuntime.openThen({ paneId: "import" }');
@@ -250,7 +252,7 @@ describe("application router", () => {
 		const router = new ApplicationRouter({
 			openGlobal: () => undefined,
 			navigator: {
-				open: () => Promise.resolve(false),
+				open: () => Promise.resolve("denied"),
 				focus: () => { focusCount++; },
 			},
 		});
@@ -269,12 +271,12 @@ describe("application router", () => {
 				_pendingPromptChange: { requested: string | null } | null;
 				_queuedPromptChange: string | null | undefined;
 				_onDocPromptChange(): void;
-				_applicationRouter: { routePrompt(scope: string): Promise<boolean> };
+				_applicationRouter: { routeNavigatorPrompt(scope: string): Promise<NavigatorOpenOutcome> };
 				_closeNavigatorMode(): Promise<boolean>;
 			};
 			type Attempt = {
 				scope: string;
-				resolve(opened: boolean): void;
+				resolve(outcome: NavigatorOpenOutcome): void;
 				reject(error: Error): void;
 			};
 			const attempts: Attempt[] = [];
@@ -290,20 +292,20 @@ describe("application router", () => {
 				_queuedPromptChange: undefined,
 				_onDocPromptChange: () => { onDocPromptChange.call(host); },
 				_applicationRouter: {
-					routePrompt: (scope) => {
-						let resolve!: (opened: boolean) => void;
+					routeNavigatorPrompt: (scope) => {
+						let resolve!: (outcome: NavigatorOpenOutcome) => void;
 						let reject!: (error: Error) => void;
-						const result = new Promise<boolean>((accept, deny) => {
+						const result = new Promise<NavigatorOpenOutcome>((accept, deny) => {
 							resolve = accept;
 							reject = deny;
 						});
 						attempts.push({ scope, resolve, reject });
-						return result.then((opened) => {
-							if (opened) {
+						return result.then((outcome) => {
+							if (outcome === "attached") {
 								host._lastPrompt = scope;
 								host.doc.prompt = scope;
 							}
-							return opened;
+							return outcome;
 						});
 					},
 				},
@@ -317,13 +319,13 @@ describe("application router", () => {
 			expect(attempts.map(({ scope }) => scope)).toEqual(["theme"]);
 			expect(host._lastPrompt).toBe("export");
 
-			attempts[0].resolve(true);
+			attempts[0].resolve("attached");
 			await Promise.resolve();
 			await Promise.resolve();
 			expect(attempts.map(({ scope }) => scope)).toEqual(["theme", "drumsetSettings"]);
 			expect(host._lastPrompt).toBe("theme");
 
-			attempts[1].resolve(false);
+			attempts[1].resolve("denied");
 			await Promise.resolve();
 			await Promise.resolve();
 			expect(host.doc.prompt).toBe("theme");
@@ -354,7 +356,7 @@ describe("application router", () => {
 			openGlobal: () => undefined,
 			navigator: {
 				canOpen: () => "Unavailable for focused instrument.",
-				open: () => { opens++; return Promise.resolve(true); },
+				open: () => { opens++; return Promise.resolve("attached"); },
 				focus: () => { focusCount++; },
 			},
 		});
@@ -368,7 +370,7 @@ describe("application router", () => {
 		let opens = 0;
 		const router = new ApplicationRouter({
 			openGlobal: () => { opens++; return true; },
-			navigator: { open: () => { opens++; return Promise.resolve(true); }, focus: () => {} },
+			navigator: { open: () => { opens++; return Promise.resolve("attached"); }, focus: () => {} },
 		});
 		expect(() => router.route({ presentation: "global", scope: "" })).toThrow(
 			"non-empty string",

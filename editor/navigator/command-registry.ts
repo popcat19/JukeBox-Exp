@@ -1,6 +1,11 @@
 // Purpose: Defines shared typed commands for Navigator routing and transient execution.
 
-import type { PaneRoute, SerializableValue } from "./contracts";
+import type {
+	DetachedFocusObservation,
+	NavigatorOpenOutcome,
+	PaneRoute,
+	SerializableValue,
+} from "./contracts";
 
 export type CommandPresentation = "direct" | "navigator";
 export type CommandArgumentSpec =
@@ -10,13 +15,17 @@ export type CommandArgumentSpec =
 
 export interface CommandExecutionContext {
 	getBarCount(): number;
-	openNavigator(route: PaneRoute): Promise<unknown>;
+	openNavigator(
+		route: PaneRoute,
+		observation?: DetachedFocusObservation,
+	): Promise<NavigatorOpenOutcome>;
 	goToBar(bar: number): void;
 	selectBars(firstBar: number, lastBar: number): void;
 }
 
 export interface CommandExecutionResult {
 	readonly ok: boolean;
+	readonly outcome?: "focused-detached";
 	readonly error?: string;
 }
 
@@ -31,6 +40,7 @@ export interface CommandDefinition {
 		context: CommandExecutionContext,
 		argumentText: string,
 		routeContext?: SerializableValue,
+		observation?: DetachedFocusObservation,
 	): Promise<CommandExecutionResult>;
 }
 
@@ -61,13 +71,15 @@ function navigatorCommand(
 			context: CommandExecutionContext,
 			argumentText: string,
 			routeContext?: SerializableValue,
+			observation?: DetachedFocusObservation,
 		): Promise<CommandExecutionResult> => {
 			if (argumentText.trim() !== "") return failure(`${label} takes no arguments.`);
-			const opened = await context.openNavigator({
-				paneId: scope,
-				...(routeContext === undefined ? {} : { context: routeContext }),
-			});
-			return opened === false ? failure(`${label} is unavailable right now.`) : success();
+			const outcome = await context.openNavigator(
+				{ paneId: scope, ...(routeContext === undefined ? {} : { context: routeContext }) },
+				observation,
+			);
+			if (outcome === "denied") return failure(`${label} is unavailable right now.`);
+			return outcome === "focused-detached" ? { ok: true, outcome } : success();
 		},
 	});
 }

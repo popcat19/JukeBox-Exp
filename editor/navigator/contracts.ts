@@ -12,6 +12,15 @@ export interface PaneRoute {
 	readonly category?: string;
 }
 
+export type NavigatorOpenOutcome = "attached" | "focused-detached" | "denied";
+
+export interface DetachedFocusObservation {
+	readonly signal: AbortSignal;
+	start(): void;
+	confirm(isOpen: () => boolean): void;
+	cancel(): void;
+}
+
 export interface PaneRoot {
 	readonly element: HTMLElement;
 }

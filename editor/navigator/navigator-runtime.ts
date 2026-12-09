@@ -1,13 +1,19 @@
 // Purpose: Coordinates one attached navigator pane and independent detached panes.
 
-import type { HostLease, PaneHost, PaneRoute } from "./contracts";
+import type {
+	DetachedFocusObservation,
+	HostLease,
+	NavigatorOpenOutcome,
+	PaneHost,
+	PaneRoute,
+} from "./contracts";
 import { type OwnershipToken, type PaneOwner, PaneOwnership } from "./ownership";
 import { canonicalRouteIdentity, type PaneIdentity } from "./route-identity";
 
 export type PaneFactory = (route: PaneRoute) => PaneOwner;
 export interface DetachedPane {
 	readonly identity: PaneIdentity;
-	focus(): void;
+	focus(observation?: DetachedFocusObservation): void;
 	close(): Promise<boolean>;
 }
 interface DetachedRecord {
@@ -20,7 +26,7 @@ interface DetachedRecord {
 export class NavigatorRuntime {
 	private ownership = new PaneOwnership();
 	private readonly detached = new Map<PaneIdentity, DetachedRecord>();
-	private token: OwnershipToken | null = null;
+	private token: (OwnershipToken & Pick<PaneRoute, "paneId">) | null = null;
 	private lease: HostLease | null = null;
 	private queue: Promise<unknown> = Promise.resolve();
 
@@ -29,63 +35,72 @@ export class NavigatorRuntime {
 		private readonly factory: PaneFactory,
 	) {}
 
-	open(route: PaneRoute): Promise<boolean> {
-		return this.serialize(() => this.openImpl(route));
+	get attachedPaneId(): string | null {
+		return this.token?.paneId ?? null;
+	}
+
+	open(route: PaneRoute, observation?: DetachedFocusObservation): Promise<NavigatorOpenOutcome> {
+		return this.serialize(() => this.openImpl(route, observation));
 	}
 
 	openThen(route: PaneRoute, afterOpen: () => void): Promise<boolean> {
 		return this.serialize(async () => {
-			const opened = await this.openImpl(route);
-			if (opened) afterOpen();
-			return opened;
+			const outcome = await this.openImpl(route);
+			if (outcome === "attached") afterOpen();
+			return outcome !== "denied";
 		});
 	}
 
-	private async openImpl(route: PaneRoute): Promise<boolean> {
+	private async openImpl(
+		route: PaneRoute,
+		observation?: DetachedFocusObservation,
+	): Promise<NavigatorOpenOutcome> {
+		const paneId = route.paneId;
 		const identity = canonicalRouteIdentity(route);
 		const detached = this.detached.get(identity);
 		if (detached) {
-			detached.pane.focus();
-			return true;
+			detached.pane.focus(observation);
+			return "focused-detached";
 		}
 		if (this.token?.identity === identity) {
 			const owner = this.ownership.currentOwner(this.token);
 			if (owner === null) throw new Error("attached pane lacks owner");
 			this.ownership.open(owner);
-			return true;
+			this.token = { ...this.token, paneId };
+			return "attached";
 		}
 		if (
 			this.token !== null &&
 			(this.lease === null ||
 				!(await this.ownership.requestReplace(this.token, this.lease, identity)))
 		)
-			return false;
+			return "denied";
 		const next = this.factory(route);
 		if (next.identity !== identity) throw new Error("pane factory returned wrong identity");
 		if (this.token === null) {
-			this.token = this.ownership.open(next);
+			this.token = { ...this.ownership.open(next), paneId };
 			this.lease = this.ownership.mount(this.token, this.host);
 			if (this.lease === null) {
 				this.ownership.dispose(this.token);
 				this.token = null;
 				throw new Error("pane mount failed");
 			}
-			return true;
+			return "attached";
 		}
 		if (this.lease === null) throw new Error("attached pane lacks host lease");
 		const replacement = this.ownership.replaceApproved(this.token, this.lease, next);
 		if (replacement === null) {
 			next.lifecycle.dispose();
-			return false;
+			return "denied";
 		}
-		this.token = replacement;
+		this.token = { ...replacement, paneId };
 		this.lease = this.ownership.mount(replacement, this.host);
 		if (this.lease === null) {
 			this.ownership.dispose(replacement);
 			this.token = null;
 			throw new Error("replacement pane mount failed");
 		}
-		return true;
+		return "attached";
 	}
 
 	detach(
