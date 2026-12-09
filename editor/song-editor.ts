@@ -105,6 +105,7 @@ import { NavigatorDetachedHost } from "./navigator/navigator-detached-host";
 import { LegacyPromptPaneFactory } from "./navigator/navigator-route-host";
 import { NavigatorRuntime } from "./navigator/navigator-runtime";
 import { NavigatorShell } from "./navigator/navigator-shell";
+import type { PaneOwner } from "./navigator/ownership";
 import { getNavigatorRouteAvailability } from "./navigator/route-catalog";
 import { CustomChipPrompt } from "./prompts/custom-chip-prompt";
 import type { Prompt } from "./prompts/prompt";
@@ -2335,6 +2336,9 @@ export class SongEditor
 			this._nativePanes.supports(route)
 				? this._nativePanes.create(route)
 				: this._legacyPromptPanes.create(route),
+		(owner) => {
+			this._onDetachedPaneClosed(owner);
+		},
 	);
 	private readonly _applicationRouter: ApplicationRouter = new ApplicationRouter({
 		openGlobal: (route) => this._promptManager.open(route.scope),
@@ -2348,6 +2352,7 @@ export class SongEditor
 			},
 			open: (route, observation) => this._navigatorRuntime.open(route, observation),
 			onAttachedOpen: (route) => {
+				this._lastPromptOwner = this._navigatorRuntime.attachedOwner;
 				this._lastPrompt = route.paneId;
 				this.doc.prompt = route.paneId;
 			},
@@ -2359,8 +2364,22 @@ export class SongEditor
 	private readonly _commandPalette = this._createCommandPalette();
 	private _highlightedInstrumentIndex: number = -1;
 	private _lastPrompt: string | null = null;
+	private _lastPromptOwner: PaneOwner | null = null;
 	private _pendingPromptChange: { requested: string | null } | null = null;
 	private _queuedPromptChange: string | null | undefined;
+
+	private _onDetachedPaneClosed(owner: PaneOwner): void {
+		if (this._lastPromptOwner !== owner) return;
+		const clearDocPrompt =
+			this._navigatorRuntime.attachedOwner === null &&
+			this.doc.prompt === this._lastPrompt &&
+			this._pendingPromptChange === null &&
+			this._queuedPromptChange === undefined;
+		// A denied request must not roll back to a disposed owner.
+		this._lastPromptOwner = null;
+		this._lastPrompt = null;
+		if (clearDocPrompt) this.doc.prompt = null;
+	}
 
 	private _onDocPromptChange(): void {
 		const requested = this.doc.prompt;
@@ -2388,6 +2407,7 @@ export class SongEditor
 			if (this._pendingPromptChange !== attempt) return;
 			this._pendingPromptChange = null;
 			if (outcome === "focused-detached") {
+				this._lastPromptOwner = this._navigatorRuntime.attachedOwner;
 				this._lastPrompt = this._navigatorRuntime.attachedPaneId;
 			}
 			if (outcome !== true && outcome !== "attached" && this.doc.prompt === requested) {
@@ -4093,6 +4113,7 @@ export class SongEditor
 	private async _closeNavigatorMode(): Promise<boolean> {
 		const closed = await this._navigatorRuntime.closeNavigator();
 		if (closed) {
+			this._lastPromptOwner = null;
 			this._lastPrompt = null;
 			this.doc.prompt = null;
 			// A pane that removed its own focused control (import swaps its

@@ -122,7 +122,6 @@ export class BeatsPerBarPrompt extends BasePrompt {
 
 	protected override _saveChanges = (): void => {
 		window.localStorage.setItem("beatCountStrategy", this._conversionStrategySelect.value);
-		this._doc.prompt = null;
 		this._doc.record(
 			new ChangeBeatsPerBar(
 				this._doc,
@@ -130,5 +129,6 @@ export class BeatsPerBarPrompt extends BasePrompt {
 				this._conversionStrategySelect.value,
 			),
 		);
+		this._close();
 	};
 }

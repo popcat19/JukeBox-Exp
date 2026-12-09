@@ -9,6 +9,7 @@ export interface PaneOwner<State extends SerializableValue = SerializableValue> 
 	readonly lifecycle: PaneLifecycle<State>;
 	focus(): void;
 	bindCloseAuthority?(close: () => Promise<boolean>): void;
+	restoreAttachedCloseAuthority?(): void;
 }
 
 export interface OwnershipToken {

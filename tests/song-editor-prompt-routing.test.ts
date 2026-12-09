@@ -2,11 +2,12 @@
 //
 // Purpose: Exercises SongEditor prompt reconciliation, stage Escape, and Navigator key isolation.
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { Window } from "happy-dom";
 import type { KeyboardHandlerHost } from "../editor/core/keyboard-handler";
 import type { PromptEditorRefs } from "../editor/core/prompt-manager";
+import type { PaneOwner } from "../editor/navigator/ownership";
 import type { DetachedPane } from "../editor/navigator/navigator-runtime";
 import type { SongEditor } from "../editor/song-editor";
 
@@ -17,8 +18,10 @@ const loadModules = async () => ({
 	...(await import("../editor/core/keyboard-handler")),
 	...(await import("../editor/core/prompt-manager")),
 	...(await import("../editor/navigator/navigator-runtime")),
+	...(await import("../editor/navigator/navigator-detached-host")),
 	...(await import("../editor/navigator/navigator-shell")),
 	...(await import("../editor/navigator/navigator-route-host")),
+	...(await import("../editor/navigator/route-catalog")),
 	...(await import("../editor/navigator/native-panes")),
 	...(await import("../editor/components/command-palette")),
 });
@@ -36,6 +39,9 @@ afterAll(async () => {
 
 interface PromptWiring {
 	_lastPrompt: string | null;
+	_lastPromptOwner: PaneOwner | null;
+	_pendingPromptChange: { requested: string | null } | null;
+	_onDetachedPaneClosed(owner: PaneOwner): void;
 	_onDocPromptChange(): void;
 	_closeNavigatorMode(): Promise<boolean>;
 	_createCommandPalette(): InstanceType<typeof modules.CommandPalette>;
@@ -110,6 +116,7 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 	);
 	const runtime = new modules.NavigatorRuntime(shell, (route) =>
 		native.supports(route) ? native.create(route) : legacy.create(route),
+		(owner) => editor._onDetachedPaneClosed(owner),
 	);
 	const routes: string[] = [];
 	const openerEffects: string[] = [];
@@ -117,6 +124,10 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 	const router = new modules.ApplicationRouter({
 		openGlobal: ({ scope }) => manager.open(scope),
 		navigator: {
+			canOpen: (route) => {
+				const result = modules.getNavigatorRouteAvailability(route.paneId, doc.getCurrentInstrumentObj());
+				return result.available ? undefined : result.error;
+			},
 			open: async (route, observation) => {
 				routes.push(route.paneId);
 				await beforeNavigatorOpen();
@@ -124,6 +135,7 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 			},
 			onAttachedOpen: (route) => {
 				openerEffects.push(`publish:${route.paneId}`);
+				editor._lastPromptOwner = runtime.attachedOwner;
 				editor._lastPrompt = doc.prompt = route.paneId;
 			},
 			focus: () => {
@@ -151,6 +163,7 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 		_navigatorRuntime: runtime,
 		_applicationRouter: router,
 		_lastPrompt: null,
+		_lastPromptOwner: null,
 		_pendingPromptChange: null,
 		_promptContainer: promptContainer,
 		setCtrlHeld: () => {},
@@ -302,6 +315,333 @@ const scopes = [
 	["stringSustain", ".sustainPrompt"],
 	["sampleLoadingStatus", ".sampleLoadingStatusPrompt"],
 ] as const;
+
+describe("SongEditor legacy Navigator close actions", () => {
+	const beatsRoute = { paneId: "beatsPerBar" };
+	const commitBeats = (root: HTMLElement, beats: number): void => {
+		root.querySelector("input")!.value = String(beats);
+		Array.from(root.querySelectorAll("button")).find((button) => button.textContent === "Commit")!.click();
+	};
+
+	async function popOut(
+		fixture: ReturnType<typeof setup>,
+		scope: string,
+		context?: import("../editor/navigator/contracts").SerializableValue,
+	): Promise<Window> {
+		const popup = new Window();
+		// A directly constructed Happy DOM window has no browser opener.
+		popup.close = () => {
+			Object.defineProperty(popup, "closed", { value: true });
+		};
+		await fixture.router.routePrompt(scope, context);
+		const originalOpen = window.open;
+		window.open = (() => popup) as unknown as typeof window.open;
+		try {
+			fixture.editor.popoutCurrentPrompt();
+		} finally {
+			window.open = originalOpen;
+		}
+		await flushPromptChanges(fixture.doc);
+		return popup;
+	}
+
+	function countRecords(doc: SongEditor["doc"]): () => number {
+		let records = 0;
+		const record = doc.record.bind(doc);
+		doc.record = (...args) => {
+			records++;
+			record(...args);
+		};
+		return () => records;
+	}
+
+	test("attached Beats per Bar commits once and returns focus to the stage", async () => {
+		const { doc, editor, manager, router, runtime, shell, mainLayer, dispose } = setup();
+		try {
+			await router.routePrompt(beatsRoute.paneId);
+			await flushPromptChanges(doc);
+			const root = manager.navigatorPrompt!.container;
+			root.querySelector("input")!.focus();
+			const before = doc.song.beatsPerBar;
+			const after = before === 7 ? 6 : 7;
+			const historyLength = window.history.length;
+			const records = countRecords(doc);
+			commitBeats(root, after);
+			await flushPromptChanges(doc);
+			expect(doc.song.beatsPerBar).toBe(after);
+			expect(records()).toBe(1);
+			expect(runtime.attachedPaneId).toBeNull();
+			expect(shell.container.hidden).toBeTrue();
+			expect(root.isConnected).toBeFalse();
+			expect(doc.prompt).toBeNull();
+			expect(editor._lastPrompt).toBeNull();
+			expect(document.activeElement === mainLayer).toBeTrue();
+			await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+			expect(window.history.length).toBe(historyLength + 1);
+			expect(window.history.state?.canUndo).toBeTrue();
+		} finally {
+			await dispose();
+		}
+	});
+
+	test("restored Beats per Bar commits through attached close authority when detached binding fails", async () => {
+		const fixture = setup();
+		const { doc, editor, manager, router, runtime, shell, mainLayer, dispose } = fixture;
+		const prototype = modules.NavigatorDetachedHost.prototype;
+		const bind = prototype.bind;
+		try {
+			await router.routePrompt(beatsRoute.paneId);
+			const root = manager.navigatorPrompt!.container;
+			prototype.bind = () => { throw new Error("detached binding failed"); };
+			const popup = await popOut(fixture, beatsRoute.paneId);
+			expect(popup.closed).toBeTrue();
+			expect(runtime.findDetached(beatsRoute)).toBeNull();
+			expect(runtime.attachedPaneId).toBe(beatsRoute.paneId);
+			expect(shell.container.querySelector("[data-navigator-scope]") === root).toBeTrue();
+			root.querySelector("input")!.focus();
+			const beats = doc.song.beatsPerBar === 7 ? 6 : 7;
+			const records = countRecords(doc);
+			commitBeats(root, beats);
+			await flushPromptChanges(doc);
+			expect(records()).toBe(1);
+			expect(doc.song.beatsPerBar).toBe(beats);
+			expect(runtime.attachedPaneId).toBeNull();
+			expect(root.isConnected).toBeFalse();
+			expect(doc.prompt).toBeNull();
+			expect(editor._lastPrompt).toBeNull();
+			expect(document.activeElement === mainLayer).toBeTrue();
+		} finally {
+			prototype.bind = bind;
+			await dispose();
+		}
+	});
+
+	for (const attached of [null, "addExternal"]) {
+		test(`non-persisted Beats per Bar pagehide completes detached close with attached: ${attached}`, async () => {
+			const fixture = setup();
+			const { doc, editor, manager, router, runtime, shell, songTitleInputBox, dispose } = fixture;
+			try {
+				const popup = await popOut(fixture, beatsRoute.paneId);
+				const root = manager.navigatorPrompt!.container;
+				expect(root.isConnected).toBeTrue();
+				if (attached !== null) await router.routePrompt(attached);
+				const attachedRoot = shell.container.querySelector("[data-navigator-scope]");
+				songTitleInputBox.focus();
+				popup.dispatchEvent(new popup.PageTransitionEvent("pagehide"));
+				await flushPromptChanges(doc);
+				expect(runtime.findDetached(beatsRoute)).toBeNull();
+				expect(root.isConnected).toBeFalse();
+				expect(runtime.attachedPaneId).toBe(attached);
+				expect(doc.prompt).toBe(attached);
+				expect(editor._lastPrompt).toBe(attached);
+				expect(document.activeElement === songTitleInputBox).toBeTrue();
+				if (attached !== null) {
+					expect(attachedRoot?.isConnected).toBeTrue();
+					expect(shell.container.querySelector("[data-navigator-scope]") === attachedRoot).toBeTrue();
+				} else {
+					doc.prompt = beatsRoute.paneId;
+					await flushPromptChanges(doc);
+					expect(runtime.attachedPaneId).toBe(beatsRoute.paneId);
+					expect(manager.navigatorPrompt!.container === root).toBeFalse();
+				}
+			} finally {
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	test("Escape inside detached Keyboard Shortcuts closes its own pane through the legacy callback", async () => {
+		const fixture = setup();
+		const { doc, router, runtime, shell, dispose } = fixture;
+		const route = { paneId: "keyboardShortcuts" };
+		try {
+			const popup = await popOut(fixture, route.paneId);
+			await router.routePrompt("addExternal");
+			await flushPromptChanges(doc);
+			const openerRoot = shell.container.querySelector("[data-navigator-scope]");
+			escape(popup.document.querySelector<HTMLInputElement>("[data-navigator-scope] input")!);
+			await flushPromptChanges(doc);
+			expect(popup.closed).toBeTrue();
+			expect(runtime.findDetached(route)).toBeNull();
+			expect(runtime.attachedPaneId).toBe("addExternal");
+			expect(shell.container.querySelector("[data-navigator-scope]") === openerRoot).toBeTrue();
+			expect(doc.prompt).toBe("addExternal");
+		} finally {
+			await runtime.findDetached(route)?.close();
+			await dispose();
+		}
+	});
+
+	test("detached close preserves the independently rooted native pane with the same scope and different context", async () => {
+		const fixture = setup();
+		const { doc, editor, runtime, dispose } = fixture;
+		const first = { paneId: "addExternal" };
+		const second = { ...first, context: { variant: 1 } };
+		try {
+			const firstPopup = await popOut(fixture, first.paneId);
+			const secondPopup = await popOut(fixture, second.paneId, second.context);
+			const firstRoot = firstPopup.document.querySelector("[data-navigator-scope]");
+			const secondRoot = secondPopup.document.querySelector("[data-navigator-scope]");
+			expect(firstRoot?.isConnected).toBeTrue();
+			expect(secondRoot?.isConnected).toBeTrue();
+			expect(firstRoot === secondRoot).toBeFalse();
+			expect(await runtime.findDetached(first)?.close()).toBeTrue();
+			expect(firstPopup.closed).toBeTrue();
+			expect(secondPopup.closed).toBeFalse();
+			expect(secondRoot?.isConnected).toBeTrue();
+			expect(secondPopup.document.querySelector("[data-navigator-scope]") === secondRoot).toBeTrue();
+			expect(doc.prompt).toBe(second.paneId);
+			expect(editor._lastPrompt).toBe(second.paneId);
+		} finally {
+			await runtime.findDetached(first)?.close();
+			await runtime.findDetached(second)?.close();
+			await dispose();
+		}
+	});
+
+	for (const beforeWatcher of [true, false]) {
+		test(`detached Beats per Bar reopens after route denial with pagehide ${beforeWatcher ? "before watcher" : "while pending"}`, async () => {
+			const fixture = setup();
+			const { doc, editor, manager, router, runtime, routes, openerEffects, songTitleInputBox, dispose } = fixture;
+			const unavailable = "drumsetSettings";
+			try {
+				const popup = await popOut(fixture, beatsRoute.paneId);
+				const root = manager.navigatorPrompt!.container;
+				const detached = runtime.findDetached(beatsRoute)!;
+				const closeObservations: (string | null | undefined)[][] = [];
+				const onClosed = editor._onDetachedPaneClosed.bind(editor);
+				editor._onDetachedPaneClosed = (owner) => {
+					onClosed(owner);
+					closeObservations.push([doc.prompt, editor._pendingPromptChange?.requested]);
+				};
+				songTitleInputBox.focus();
+				routes.length = 0;
+				openerEffects.length = 0;
+				const routePrompt = spyOn(router, "routeNavigatorPrompt");
+				doc.prompt = unavailable;
+				popup.dispatchEvent(new popup.PageTransitionEvent("pagehide"));
+				if (beforeWatcher) await Promise.resolve();
+				await flushPromptChanges(doc);
+				expect(closeObservations).toEqual([[unavailable, beforeWatcher ? undefined : unavailable]]);
+				expect(runtime.findDetached(beatsRoute)).toBeNull();
+				expect(root.isConnected).toBeFalse();
+				expect(await detached.close()).toBeTrue();
+				expect(closeObservations).toHaveLength(1);
+				expect(openerEffects).toEqual([]);
+				expect(document.activeElement === songTitleInputBox).toBeTrue();
+				const afterDenial = {
+					prompt: doc.prompt,
+					lastPrompt: editor._lastPrompt,
+					hasRollbackOwner: editor._lastPromptOwner !== null,
+				};
+				doc.prompt = beatsRoute.paneId;
+				await flushPromptChanges(doc);
+				expect({
+					afterDenial,
+					attached: runtime.attachedPaneId,
+					routes,
+					requests: routePrompt.mock.calls,
+				}).toEqual({
+					afterDenial: { prompt: null, lastPrompt: null, hasRollbackOwner: false },
+					attached: beatsRoute.paneId,
+					routes: [beatsRoute.paneId],
+					requests: [[unavailable], [beatsRoute.paneId]],
+				});
+				expect(manager.navigatorPrompt!.container === root).toBeFalse();
+			} finally {
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const state of ["different scope", "new request", "pending request", "queued request", "queued close"] as const) {
+		test(`detached close preserves ${state}`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => blocked ? gate.promise : Promise.resolve());
+			const { doc, editor, runtime, dispose } = fixture;
+			try {
+				await popOut(fixture, beatsRoute.paneId);
+				if (state === "different scope") {
+					await popOut(fixture, "keyboardShortcuts");
+				} else {
+					blocked = true;
+					doc.prompt = "keyboardShortcuts";
+					if (state !== "new request") doc.notifier.notifyWatchers();
+					if (state === "queued request" || state === "queued close") {
+						doc.prompt = state === "queued request" ? beatsRoute.paneId : null;
+						doc.notifier.notifyWatchers();
+					}
+				}
+				const mirror = doc.prompt;
+				const owner = editor._lastPromptOwner;
+				expect(await runtime.findDetached(beatsRoute)?.close()).toBeTrue();
+				expect(doc.prompt).toBe(mirror);
+				expect(editor._lastPromptOwner === (state === "different scope" ? owner : null)).toBeTrue();
+				gate.resolve();
+				await flushPromptChanges(doc);
+				const attached = state === "queued close" || state === "different scope" ? null : mirror;
+				expect(runtime.attachedPaneId).toBe(attached);
+				expect(doc.prompt).toBe(state === "different scope" ? mirror : attached);
+			} finally {
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached({ paneId: "keyboardShortcuts" })?.close();
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const attached of ["addExternal", "keyboardShortcuts", null]) {
+		test(`detached Beats per Bar commits and closes only itself with attached: ${attached}`, async () => {
+			const fixture = setup();
+			const { doc, editor, manager, router, runtime, shell, songTitleInputBox, dispose } = fixture;
+			try {
+				const popup = await popOut(fixture, beatsRoute.paneId);
+				const prompt = manager.navigatorPrompt!;
+				const root = prompt.container;
+				expect(runtime.findDetached(beatsRoute)).not.toBeNull();
+				expect(popup.document.querySelector("[data-navigator-scope]") === root).toBeTrue();
+				if (attached !== null) await router.routePrompt(attached);
+				await flushPromptChanges(doc);
+				const attachedRoot = shell.container.querySelector("[data-navigator-scope]");
+				const before = doc.song.beatsPerBar;
+				const after = before === 7 ? 6 : 7;
+				const historyLength = window.history.length;
+				const records = countRecords(doc);
+				songTitleInputBox.focus();
+				commitBeats(root, after);
+				await flushPromptChanges(doc);
+				expect(doc.song.beatsPerBar).toBe(after);
+				expect(records()).toBe(1);
+				expect(runtime.attachedPaneId).toBe(attached);
+				expect(runtime.findDetached(beatsRoute)).toBeNull();
+				expect(popup.closed).toBeTrue();
+				expect(root.isConnected).toBeFalse();
+				expect(manager.navigatorPrompt === prompt).toBeFalse();
+				expect(shell.container.querySelector("[data-navigator-scope]") === attachedRoot).toBeTrue();
+				expect(doc.prompt).toBe(attached);
+				expect(editor._lastPrompt).toBe(attached);
+				expect(document.activeElement === songTitleInputBox).toBeTrue();
+				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+				expect(window.history.length).toBe(historyLength + 1);
+				expect(window.history.state?.canUndo).toBeTrue();
+				if (attached === null) {
+					doc.prompt = beatsRoute.paneId;
+					await flushPromptChanges(doc);
+					expect(runtime.attachedPaneId).toBe(beatsRoute.paneId);
+					expect(manager.navigatorPrompt!.container === root).toBeFalse();
+				}
+			} finally {
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+});
 
 describe("SongEditor detached Navigator routing", () => {
 	for (const [attached, returnTiming] of [

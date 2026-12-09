@@ -29,9 +29,6 @@ export class LegacyPromptPaneFactory {
 		if (prompt === null || prompt.name !== route.paneId) {
 			throw new Error(`legacy prompt factory failed for ${route.paneId}`);
 		}
-		prompt.closeCallback = () => {
-			void this.closePane();
-		};
 		prompt.openAlongsideCallback = (scope) => {
 			void this.openPane(scope);
 		};
@@ -39,6 +36,8 @@ export class LegacyPromptPaneFactory {
 	};
 
 	private createOwner(route: PaneRoute, prompt: Prompt): PaneOwner {
+		let closeAuthority = this.closePane;
+		prompt.closeCallback = () => void closeAuthority();
 		const element = prompt.container;
 		flattenPromptRootForNavigator(prompt, route.paneId);
 		const hostOwnership = new PaneHostOwnership();
@@ -63,6 +62,7 @@ export class LegacyPromptPaneFactory {
 				hostOwnership.unmount(root);
 			},
 			dispose: () => {
+				closeAuthority = () => Promise.resolve(false);
 				releaseOwnership();
 				this.prompts.disposeNavigatorPrompt(prompt);
 			},
@@ -73,6 +73,12 @@ export class LegacyPromptPaneFactory {
 		return {
 			identity: canonicalRouteIdentity(route),
 			lifecycle,
+			bindCloseAuthority: (close) => {
+				closeAuthority = close;
+			},
+			restoreAttachedCloseAuthority: () => {
+				closeAuthority = this.closePane;
+			},
 			focus: () => {
 				element.focus({ preventScroll: true });
 			},

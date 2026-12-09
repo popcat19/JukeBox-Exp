@@ -163,7 +163,7 @@
 		{
 			"key": "biome:editor/song-editor.ts",
 			"count": 1,
-			"hash": "922d2bb4affa5ee6f755cffaeeda4bd016ac92af68d1b62636ff20d87e7656e7"
+			"hash": "7c36c72af24b365e11a7ca3118072a3bcbc7231fbb680fe7bb5e748309a0c559"
 		},
 		{
 			"key": "biome:editor/ui/array-buffer-writer.ts",
@@ -733,7 +733,7 @@
 		{
 			"key": "eslint:editor/core/prompt-manager.ts",
 			"count": 22,
-			"hash": "3ba2c44e7b129010c958f527b8787849cbc350afa41193bac4050321a9b59ddc"
+			"hash": "3f8a4caf74a8a06c2c1942966d3c836e35197cd27056e536c0fd7cdf2fed4014"
 		},
 		{
 			"key": "eslint:editor/core/selection.ts",
@@ -793,7 +793,7 @@
 		{
 			"key": "eslint:editor/navigator/ownership.ts",
 			"count": 14,
-			"hash": "0e635f25d102d086955c870ec241edfdf625db075d1e1be3af2db5abe49ed8a4"
+			"hash": "f34772615ddc836a2a414e6d808f8d172169b4fc28fec3498516571ef0deccca"
 		},
 		{
 			"key": "eslint:editor/navigator/route-identity.ts",
@@ -1053,7 +1053,7 @@
 		{
 			"key": "eslint:editor/song-editor.ts",
 			"count": 51,
-			"hash": "330842507e2d741245f83b2d1c9021c8314de07d521898f348701c0166dc6ccb"
+			"hash": "76e2f902b27078a0a7b4f3dfe62cb65245a2f146527783928c181bdda43a1bfc"
 		},
 		{
 			"key": "eslint:editor/ui/array-buffer-reader.ts",

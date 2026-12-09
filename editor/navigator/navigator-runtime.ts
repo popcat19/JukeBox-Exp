@@ -33,10 +33,15 @@ export class NavigatorRuntime {
 	constructor(
 		private readonly host: PaneHost,
 		private readonly factory: PaneFactory,
+		private readonly onDetachedClose?: (owner: PaneOwner) => void,
 	) {}
 
 	get attachedPaneId(): string | null {
 		return this.token?.paneId ?? null;
+	}
+
+	get attachedOwner(): PaneOwner | null {
+		return this.token === null ? null : this.ownership.currentOwner(this.token);
 	}
 
 	open(route: PaneRoute, observation?: DetachedFocusObservation): Promise<NavigatorOpenOutcome> {
@@ -119,16 +124,19 @@ export class NavigatorRuntime {
 			if (owner === null) return null;
 			const oldLease = this.lease;
 			const detachedLease = this.ownership.transferHost(token, oldLease, host);
-			const closeDetached = async (): Promise<boolean> => this.closeDetached(token.identity);
 			let pane: DetachedPane;
 			try {
-				pane = create(owner, host, closeDetached, async () =>
-					this.forceCloseDetached(token.identity),
+				pane = create(
+					owner,
+					host,
+					() => this.closeDetached(token.identity, detachedLease),
+					() => this.forceCloseDetached(token.identity, detachedLease),
 				);
 				owner.bindCloseAuthority?.(() => pane.close());
 			} catch (error) {
 				this.lease = this.ownership.transferHost(token, detachedLease, this.host);
-				owner.bindCloseAuthority?.(() => this.closeNavigator());
+				if (owner.restoreAttachedCloseAuthority) owner.restoreAttachedCloseAuthority();
+				else owner.bindCloseAuthority?.(() => this.closeNavigator());
 				throw error;
 			}
 			this.detached.set(token.identity, {
@@ -159,22 +167,30 @@ export class NavigatorRuntime {
 	findDetached(route: PaneRoute): DetachedPane | null {
 		return this.detached.get(canonicalRouteIdentity(route))?.pane ?? null;
 	}
-	private async closeDetached(identity: PaneIdentity): Promise<boolean> {
+	private async closeDetached(identity: PaneIdentity, lease: HostLease): Promise<boolean> {
 		const record = this.detached.get(identity);
-		if (record === undefined) return true;
-		const closed = await record.ownership.close(record.token, record.lease);
-		if (closed) this.detached.delete(identity);
+		if (record?.lease !== lease) return true;
+		const owner = record.ownership.currentOwner(record.token);
+		const closed = await record.ownership.close(record.token, lease);
+		if (closed) this.completeDetachedClose(identity, owner);
 		return closed;
 	}
 
-	private forceCloseDetached(identity: PaneIdentity): Promise<void> {
+	private forceCloseDetached(identity: PaneIdentity, lease: HostLease): Promise<void> {
 		return this.serialize(() => {
 			const record = this.detached.get(identity);
-			if (record === undefined) return;
-			record.ownership.dispose(record.token, record.lease);
-			this.detached.delete(identity);
+			if (record?.lease !== lease) return;
+			const owner = record.ownership.currentOwner(record.token);
+			if (record.ownership.dispose(record.token, lease))
+				this.completeDetachedClose(identity, owner);
 		});
 	}
+
+	private completeDetachedClose(identity: PaneIdentity, owner: PaneOwner | null): void {
+		this.detached.delete(identity);
+		if (owner !== null) this.onDetachedClose?.(owner);
+	}
+
 	private serialize<T>(operation: () => T | Promise<T>): Promise<T> {
 		const result = this.queue.then(operation, operation);
 		this.queue = result.then(

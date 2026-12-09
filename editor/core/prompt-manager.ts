@@ -340,7 +340,6 @@ export class PromptManager {
 			this._updatePromptFocus();
 		}
 		this._playbackOwnership.close(prompt, () => this._host.doc.performance.play());
-		this._host.doc.prompt = this.navigatorPrompt?.name ?? null;
 		this._host.doc.notifier.changed();
 	}
 

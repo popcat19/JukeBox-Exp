@@ -786,33 +786,66 @@ describe("navigator runtime", () => {
 		resetDocument();
 		const effects: string[] = [];
 		const shell = new NavigatorShell();
-		const runtime = new NavigatorRuntime(shell, (route) => runtimeOwner(route, effects));
-		await runtime.open({ paneId: "first" });
-		const detachedHost = new NavigatorShell("Detached");
-		expect(runtime.detach((): DetachedPane => { throw new Error("create failed"); }, detachedHost)).rejects.toThrow("create failed");
-		expect(shell.container.querySelector(".navigator-pane-host")?.childElementCount).toBe(1);
-		expect(detachedHost.container.querySelector(".navigator-pane-host")?.childElementCount).toBe(0);
-		expect(await runtime.closeNavigator()).toBeTrue();
-	});
-
-	test("forced detached close removes dirty unreachable ownership", async () => {
-		resetDocument();
-		const effects: string[] = [];
-		const runtime = new NavigatorRuntime(new NavigatorShell(), (route) => {
+		let inPaneClose: (() => Promise<boolean>) | null = null;
+		const runtime = new NavigatorRuntime(shell, (route) => {
 			const result = runtimeOwner(route, effects);
-			result.lifecycle.requestClose = () => "keep-open";
+			result.bindCloseAuthority = (close) => { inPaneClose = close; };
 			return result;
 		});
 		await runtime.open({ paneId: "first" });
-		let forceClose: (() => Promise<void>) | null = null;
-		await runtime.detach((owner, _host, close, force) => {
-			forceClose = force;
-			return { identity: owner.identity, focus: owner.focus, close };
-		}, new NavigatorShell());
-		await forceClose!();
-		expect(runtime.findDetached({ paneId: "first" })).toBeNull();
-		expect(effects).toContain("dispose:first");
+		const detachedHost = new NavigatorShell("Detached");
+		await expect(runtime.detach((): DetachedPane => { throw new Error("create failed"); }, detachedHost)).rejects.toThrow("create failed");
+		expect(shell.container.querySelector(".navigator-pane-host")?.childElementCount).toBe(1);
+		expect(detachedHost.container.querySelector(".navigator-pane-host")?.childElementCount).toBe(0);
+		expect(await inPaneClose!()).toBeTrue();
+		expect(runtime.attachedPaneId).toBeNull();
 	});
+
+	for (const mode of ["graceful", "forced", "forced after veto"] as const) {
+		test(`detached completion runs once for ${mode}, even after same-route reopen`, async () => {
+			resetDocument();
+			const route = { paneId: "first" };
+			const effects: string[] = [];
+			const completed: PaneOwner[] = [];
+			const decision = Promise.withResolvers<"close" | "keep-open">();
+			const runtime = new NavigatorRuntime(new NavigatorShell(), (paneRoute) => {
+				const result = runtimeOwner(paneRoute, effects);
+				result.lifecycle.requestClose = () => decision.promise;
+				return result;
+			}, (owner) => {
+				expect(runtime.findDetached(route)).toBeNull();
+				expect(effects.filter((effect) => effect === "dispose:first")).toHaveLength(1);
+				completed.push(owner);
+			});
+			await runtime.open(route);
+			const owner = runtime.attachedOwner;
+			let forceClose: (() => Promise<void>) | null = null;
+			const pane = await runtime.detach((owner, _host, close, force) => {
+				forceClose = force;
+				return { identity: owner.identity, focus: owner.focus, close };
+			}, new NavigatorShell());
+			const closing = pane!.close();
+			if (mode === "graceful") decision.resolve("close");
+			if (mode === "forced after veto") {
+				decision.resolve("keep-open");
+				expect(await closing).toBeFalse();
+				expect(runtime.findDetached(route)).toBe(pane);
+				expect(completed).toHaveLength(0);
+			}
+			await forceClose!();
+			decision.resolve("close");
+			expect(await closing).toBe(mode === "graceful");
+			expect(completed).toEqual([owner]);
+			await runtime.open(route);
+			const reopened = await runtime.detach((owner, _host, close) => ({
+				identity: owner.identity, focus: owner.focus, close,
+			}), new NavigatorShell());
+			await forceClose!();
+			expect(await pane!.close()).toBeTrue();
+			expect(runtime.findDetached(route)).toBe(reopened);
+			expect(completed).toEqual([owner]);
+		});
+	}
 
 	test("detached in-pane close uses detached authority", async () => {
 		resetDocument();
