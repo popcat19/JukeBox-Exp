@@ -105,6 +105,7 @@ All 12 types verified via encode→decode→type-preservation.
 |--------|-----------|-------|
 | `editor/input/inventory.ts` | `tests/input-inventory.test.ts` | InputBinding, inputBindings |
 | `editor/core/application-router.ts`, `editor/song-editor.ts` | `tests/application-router.test.ts` | Global funnel convergence, unavailable and denied route results, synchronous guards, production wiring, immutable context, ordered import file delivery |
+| `editor/song-editor.ts`, `editor/core/prompt-manager.ts`, `editor/core/keyboard-handler.ts` | `tests/song-editor-prompt-routing.test.ts` | Standalone opening through editor and document paths, Escape precedence, and stage shortcut isolation and recovery with a docked Navigator pane |
 | `editor/core/preferences.ts` | `tests/navigator-contracts.test.ts`, `tests/pmd-hue.test.ts` | Navigator collapse persistence, PMD realtime default/persistence, and legacy migration |
 | `editor/navigator/route-hints.ts`, `editor/navigator/navigator-shell.ts`, `editor/rendering/styles/prompt-navigator.ts` | `tests/navigator-route-hints.test.ts` | Fixed-width base-26 codes, visible route eligibility, transient focus lifecycle, typing, activation, ARIA, and PMD pills |
 | `editor/core/pmd-realtime-hue.ts` | `tests/pmd-hue.test.ts` | Page-global singleton scheduling, document/window wake refresh, atomic restore, forced-dark transitions, persistence, and cleanup |

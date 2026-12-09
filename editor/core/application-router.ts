@@ -9,6 +9,15 @@ import {
 } from "../navigator/contracts";
 import { canonicalRouteIdentity } from "../navigator/route-identity";
 
+const promptPresentation = new Map<string, "global">([
+	["stringSustain", "global"],
+	["sampleLoadingStatus", "global"],
+]);
+
+export function getPromptPresentation(scope: string): ApplicationRoute["presentation"] {
+	return promptPresentation.get(scope) ?? "navigator";
+}
+
 export interface GlobalApplicationRoute {
 	readonly presentation: "global";
 	readonly scope: string;
@@ -25,7 +34,7 @@ export interface NavigatorRouteTarget {
 }
 
 export interface ApplicationRouterTargets {
-	openGlobal(route: GlobalApplicationRoute): void;
+	openGlobal(route: GlobalApplicationRoute): boolean | undefined;
 	readonly navigator?: NavigatorRouteTarget;
 }
 
@@ -72,6 +81,13 @@ export class ApplicationRouter {
 	constructor(private readonly targets: ApplicationRouterTargets) {}
 
 	routePrompt(scope: string, context?: SerializableValue): Promise<boolean> {
+		if (getPromptPresentation(scope) === "global") {
+			return this.route({
+				presentation: "global",
+				scope,
+				...(context === undefined ? {} : { context }),
+			});
+		}
 		const command = getPromptCommand(scope);
 		const isTipScope = command === undefined && scope !== "tipPromptScope";
 		const paneId = isTipScope ? "tipPromptScope" : scope;
@@ -91,8 +107,7 @@ export class ApplicationRouter {
 
 	route(route: ApplicationRoute): Promise<boolean> {
 		if (route.presentation === "global") {
-			this.targets.openGlobal(snapshotGlobalRoute(route));
-			return Promise.resolve(true);
+			return Promise.resolve(this.targets.openGlobal(snapshotGlobalRoute(route)) !== false);
 		}
 		if (typeof route.commandId !== "string" || route.commandId.length === 0) {
 			throw new TypeError("navigator commandId must be a non-empty string");

@@ -1,7 +1,7 @@
 {
 	"version": 1,
 	"counts": {
-		"eslint": 4952,
+		"eslint": 4948,
 		"biome": 302
 	},
 	"groups": [
@@ -38,7 +38,7 @@
 		{
 			"key": "biome:editor/core/keyboard-handler.ts",
 			"count": 4,
-			"hash": "985aefe4eb915c153888267c77af21b8b224dc5081de0f4e6b90db5d5a28a323"
+			"hash": "d5ff4aa4248b4fe3d969bf6942091da5ac8c3be96c2bd881e1049f6e2d2846ca"
 		},
 		{
 			"key": "biome:editor/core/menu-handler.ts",
@@ -53,7 +53,7 @@
 		{
 			"key": "biome:editor/core/prompt-manager.ts",
 			"count": 1,
-			"hash": "cbec8f5a181cb19aae13a85122ff1858dafba35e8a01240d5eb94e1acc5640e7"
+			"hash": "ad5e520249dfaa44be9ef31f9505cdff240ef235577edd12c604a546d2a298e7"
 		},
 		{
 			"key": "biome:editor/core/selection.ts",
@@ -163,7 +163,7 @@
 		{
 			"key": "biome:editor/song-editor.ts",
 			"count": 1,
-			"hash": "1cc8ff88966299cd1efec5cc80adbe3a968d48e87fd3be92e5599d3ccba5f340"
+			"hash": "614668ea448d1f01529ade61c10de212222ea466b067a90a1c790704f1ff875e"
 		},
 		{
 			"key": "biome:editor/ui/array-buffer-writer.ts",
@@ -692,8 +692,8 @@
 		},
 		{
 			"key": "eslint:editor/core/keyboard-handler.ts",
-			"count": 26,
-			"hash": "9d0554e83b77fb7485cec859dfcfc91eed32a6c03d01439c1f3278b11bc6d35b"
+			"count": 23,
+			"hash": "f268ce54a23e83cc9840267b3b1a4114a08bba120e924829a433e8b3f7bc31ee"
 		},
 		{
 			"key": "eslint:editor/core/menu-handler.ts",
@@ -728,12 +728,12 @@
 		{
 			"key": "eslint:editor/core/prompt-focus-controller.ts",
 			"count": 1,
-			"hash": "9b775d121e53cf22250e43c2773ead4f8584196e1bc5a53c2ace9f52660db270"
+			"hash": "01c941ad9f33387e66cc94c15e7cca33876c768321a3fa0c2af051563c9d5158"
 		},
 		{
 			"key": "eslint:editor/core/prompt-manager.ts",
-			"count": 23,
-			"hash": "30883186784f3131bf242c2a2d664516ee707dc501c745cd44a67963de51e9ff"
+			"count": 22,
+			"hash": "3ba2c44e7b129010c958f527b8787849cbc350afa41193bac4050321a9b59ddc"
 		},
 		{
 			"key": "eslint:editor/core/selection.ts",
@@ -1053,7 +1053,7 @@
 		{
 			"key": "eslint:editor/song-editor.ts",
 			"count": 51,
-			"hash": "add2634967068ca135f565e45c763743204c13632cdc83aacc13c6a8449de2e5"
+			"hash": "1a86c6ec63f020931e4e96d6156077621dd3e9e8c49ee24f493b96f19916c368"
 		},
 		{
 			"key": "eslint:editor/ui/array-buffer-reader.ts",

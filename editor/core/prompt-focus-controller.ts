@@ -19,21 +19,14 @@ export interface PromptFocusHost {
 }
 
 export class PromptFocusController {
-	private holdFocus: boolean = false;
-	private cursorMoved: boolean = false;
-	private mouseInPrompt: boolean = false;
+	private heldPrompt: Prompt | null = null;
 	private cleanupFns = new Map<Prompt, Array<() => void>>();
-	private lastFocusedElement: HTMLElement | null = null;
 
 	constructor(private host: PromptFocusHost) {}
 
-	getHoldFocus(): boolean {
-		return this.holdFocus;
-	}
-
 	shouldPromptReceiveKeys(prompt: Prompt | null): boolean {
 		if (!prompt) return false;
-		if (this.holdFocus) return true;
+		if (this.heldPrompt === prompt) return true;
 		// Focus ownership decides key routing, not pointer position. A prompt
 		// whose own control has focus must keep receiving Enter, Escape, and
 		// arrow keys after the cursor wanders off it; a prompt with no focus
@@ -53,9 +46,10 @@ export class PromptFocusController {
 		this.detachPrompt(prompt);
 		const cleanupFns: Array<() => void> = [];
 		this.cleanupFns.set(prompt, cleanupFns);
-		this.holdFocus = true;
-		this.cursorMoved = false;
-		this.mouseInPrompt = true;
+		this.heldPrompt = prompt;
+		let cursorMoved = false;
+		let mouseInPrompt = true;
+		let lastFocusedElement: HTMLElement | null = null;
 
 		prompt.container.setAttribute("tabindex", "-1");
 		prompt.container.focus({ preventScroll: true });
@@ -70,15 +64,14 @@ export class PromptFocusController {
 				this.host.setFocusedPrompt(null);
 				this.host.updatePromptFocus();
 			}
-			this.host.refocusSongEditor();
+			if (prompt.container.contains(document.activeElement)) this.host.refocusSongEditor();
 		};
 
 		const onFirstMouseMove = (e: MouseEvent): void => {
-			if (this.cursorMoved) return;
-			this.cursorMoved = true;
-			this.holdFocus = false;
-			this.mouseInPrompt = checkCursorOverPrompt(e);
-			if (!this.mouseInPrompt) {
+			cursorMoved = true;
+			if (this.heldPrompt === prompt) this.heldPrompt = null;
+			mouseInPrompt = checkCursorOverPrompt(e);
+			if (!mouseInPrompt) {
 				refocusSongEditor();
 			}
 			document.removeEventListener("mousemove", onFirstMouseMove);
@@ -90,15 +83,15 @@ export class PromptFocusController {
 
 		const onMouseEnter = (): void => {
 			if (this.host.isDraggingPrompt()) return;
-			this.mouseInPrompt = true;
-			if (!this.cursorMoved) return;
+			mouseInPrompt = true;
+			if (!cursorMoved) return;
 			if (this.host.getFocusedPrompt() !== prompt) {
 				this.host.setFocusedPrompt(prompt);
 				this.host.updatePromptFocus();
 			}
 			if (!prompt.container.contains(document.activeElement)) {
-				if (this.lastFocusedElement && prompt.container.contains(this.lastFocusedElement)) {
-					this.lastFocusedElement.focus({ preventScroll: true });
+				if (lastFocusedElement && prompt.container.contains(lastFocusedElement)) {
+					lastFocusedElement.focus({ preventScroll: true });
 				} else {
 					prompt.container.focus({ preventScroll: true });
 				}
@@ -110,7 +103,7 @@ export class PromptFocusController {
 		});
 
 		const onFocusIn = (): void => {
-			if (!this.cursorMoved || !this.mouseInPrompt) return;
+			if (!cursorMoved || !mouseInPrompt) return;
 			if (this.host.getFocusedPrompt() !== prompt) {
 				this.host.setFocusedPrompt(prompt);
 				this.host.updatePromptFocus();
@@ -123,12 +116,12 @@ export class PromptFocusController {
 
 		const onMouseLeave = (e: Event): void => {
 			if (this.host.isDraggingPrompt()) return;
-			this.mouseInPrompt = false;
-			if (!this.cursorMoved) return;
+			mouseInPrompt = false;
+			if (!cursorMoved) return;
 			const related = (e as MouseEvent).relatedTarget as HTMLElement;
 			if (related && this.host.isInPromptContainer(related)) return;
 			if (document.activeElement && prompt.container.contains(document.activeElement)) {
-				this.lastFocusedElement = document.activeElement as HTMLElement;
+				lastFocusedElement = document.activeElement as HTMLElement;
 			}
 			refocusSongEditor();
 		};
@@ -163,11 +156,10 @@ export class PromptFocusController {
 		if (cleanupFns === undefined) return;
 		for (const cleanup of cleanupFns) cleanup();
 		this.cleanupFns.delete(prompt);
-		if (this.cleanupFns.size === 0) this.holdFocus = false;
+		if (this.heldPrompt === prompt) this.heldPrompt = null;
 	}
 
 	detachAll(): void {
-		this.holdFocus = false;
 		for (const prompt of [...this.cleanupFns.keys()]) this.detachPrompt(prompt);
 	}
 }

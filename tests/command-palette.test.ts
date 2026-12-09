@@ -121,7 +121,8 @@ function keyboardHarness(KeyboardHandlerClass: KeyboardHandlerConstructor, promp
 		},
 		keyboardLayout: { handleKeyEvent: () => effects.push("note") },
 		promptShouldReceiveKeys: () => true,
-		closePrompt: () => effects.push("close"),
+		isNavigatorKeyTarget: () => false,
+		closePromptOnEscape: () => { effects.push("close"); return true; },
 		openCommandPalette: () => effects.push("palette"),
 		openShortcuts: () => effects.push("shortcuts"),
 		showNavigatorRouteHints: () => effects.push("route-hints"),
@@ -160,7 +161,7 @@ describe("command palette", () => {
 		const { MenuHandler } = await import("../editor/core/menu-handler");
 		const identities: string[] = [];
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: (route) => {
 					identities.push(canonicalRouteIdentity(route));

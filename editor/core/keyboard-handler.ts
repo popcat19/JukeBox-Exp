@@ -94,6 +94,7 @@ export interface KeyboardHandlerHost {
 	mainLayer: HTMLDivElement;
 	prompt: Prompt | null;
 	promptShouldReceiveKeys(): boolean;
+	isNavigatorKeyTarget(target: EventTarget | null): boolean;
 	openOperatorDropdowns: boolean[];
 
 	songTitleInputBox: HTMLInputElement;
@@ -122,7 +123,7 @@ export interface KeyboardHandlerHost {
 	toggleRecord(): void;
 	openPrompt(name: string): void;
 	popoutCurrentPrompt(): void;
-	closePrompt(prompt: Prompt | null): void;
+	closePromptOnEscape(): boolean;
 	openPresetSelector(): void;
 	openShortcuts(): void;
 	openCommandPalette(): void;
@@ -190,31 +191,37 @@ export class KeyboardHandler {
 
 		if (this.handleNavigatorHintShortcut(event)) return;
 
-		if (host.prompt) {
+		// Navigator panes and the shell handle their keys before they bubble here.
+		if (host.isNavigatorKeyTarget(event.target)) return;
+
+		const isEscape = event.key === "Escape";
+		if (isEscape && (event.defaultPrevented || event.isComposing)) return;
+
+		const prompt = host.prompt;
+		const promptOwnsKeys = prompt !== null && host.promptShouldReceiveKeys();
+		if (prompt) {
 			log.log("keydown with prompt open", {
 				key: event.key,
 				code: event.keyCode,
-				focused: host.prompt.name,
-				shouldReceiveKeys: host.promptShouldReceiveKeys(),
+				focused: prompt.name,
+				shouldReceiveKeys: promptOwnsKeys,
 			});
-			if (host.prompt.whenKeyPressed && host.promptShouldReceiveKeys()) {
-				host.prompt.whenKeyPressed(event);
+			if (
+				promptOwnsKeys &&
+				(!isEscape || prompt.container.contains(document.activeElement))
+			) {
+				prompt.whenKeyPressed?.(event);
 			}
 			if (event.defaultPrevented) {
 				log.log("  -> prompt consumed key, defaultPrevented", { code: event.keyCode });
 				return;
 			}
-			if (event.keyCode === 27) {
-				log.log("  -> ESC: closePrompt(null) on", host.prompt.name);
-				// ESC key
-				host.closePrompt(null);
-				return;
-			}
+
 			log.log("  -> key falls through to switch (prompt stays open)");
 		}
 
 		// Defer to actively editing inputs - Enter/Escape commits and returns focus to main layer
-		if (event.keyCode === 13 || event.keyCode === 27) {
+		if (event.keyCode === 13 || isEscape) {
 			const isEditingModLabel = host.patternEditor.editingModLabel;
 			const isEditingTextInput =
 				document.activeElement === host.songTitleInputBox ||
@@ -262,7 +269,7 @@ export class KeyboardHandler {
 			if (isEditingTextInput || isEditingNumberInput) {
 				host.mainLayer.focus();
 				if (isEditingModLabel) {
-					host.patternEditor.stopEditingModLabel(event.keyCode === 27);
+					host.patternEditor.stopEditingModLabel(isEscape);
 				}
 				return;
 			}
@@ -276,6 +283,11 @@ export class KeyboardHandler {
 			event.target instanceof HTMLButtonElement ||
 			(event.target instanceof HTMLElement && event.target.isContentEditable)
 		) {
+			return;
+		}
+
+		if (isEscape && host.closePromptOnEscape()) {
+			event.preventDefault();
 			return;
 		}
 
@@ -301,7 +313,7 @@ export class KeyboardHandler {
 			return;
 		}
 
-		if (!host.prompt) {
+		if (!promptOwnsKeys) {
 			if (this._trackerMode) {
 				if (event.key === "Escape" && !event.ctrlKey && !event.metaKey) {
 					this._trackerMode = false;
@@ -1197,7 +1209,7 @@ export class KeyboardHandler {
 				// /?
 				const action = resolveSlashShortcut({
 					canPlayNotes,
-					hasPrompt: host.prompt !== null,
+					hasPrompt: promptOwnsKeys,
 					shiftKey: event.shiftKey,
 				});
 				if (action === "ignore") break;

@@ -79,7 +79,7 @@ import { OctaveScrollBar } from "./components/octave-scroll-bar";
 import { PlaybackControls } from "./components/playback-controls";
 import { SongSettingsPanel } from "./components/song-settings-panel";
 import { KeyboardLayout } from "./config/keyboard-layout";
-import { ApplicationRouter } from "./core/application-router";
+import { ApplicationRouter, getPromptPresentation } from "./core/application-router";
 import { ChangeDispatcher } from "./core/change-dispatcher";
 import { makeLogger } from "./core/debug-log";
 import { DrumsetSetup, type DrumsetSetupHost } from "./core/drumset-setup";
@@ -165,7 +165,7 @@ export class SongEditor
 		PromptEditorRefs
 {
 	public get prompt(): Prompt | null {
-		return this._promptManager.prompt;
+		return this._promptManager.focusedStandalonePrompt ?? this._promptManager.prompt;
 	}
 
 	public onLayoutChanged(): void {
@@ -2336,7 +2336,7 @@ export class SongEditor
 				: this._legacyPromptPanes.create(route),
 	);
 	private readonly _applicationRouter: ApplicationRouter = new ApplicationRouter({
-		openGlobal: () => undefined,
+		openGlobal: (route) => this._promptManager.open(route.scope),
 		navigator: {
 			canOpen: (route) => {
 				const result = getNavigatorRouteAvailability(
@@ -2388,6 +2388,17 @@ export class SongEditor
 
 	private _onDocPromptChange(): void {
 		const requested = this.doc.prompt;
+		if (requested !== null && getPromptPresentation(requested) === "global") {
+			// Standalone actions consume requests without publishing a Navigator state change.
+			this.doc.prompt =
+				this._queuedPromptChange !== undefined
+					? this._queuedPromptChange
+					: this._pendingPromptChange === null
+						? this._lastPrompt
+						: this._pendingPromptChange.requested;
+			void this._applicationRouter.routePrompt(requested);
+			return;
+		}
 		if (this._pendingPromptChange !== null) {
 			this._queuedPromptChange =
 				requested === this._pendingPromptChange.requested ? undefined : requested;
@@ -3348,7 +3359,11 @@ export class SongEditor
 		document.addEventListener(
 			"keydown",
 			(e: KeyboardEvent) => {
-				if (this.mainLayer.contains(e.target as Node)) return;
+				if (
+					this.mainLayer.contains(e.target as Node) ||
+					this.isNavigatorKeyTarget(e.target)
+				)
+					return;
 				if (e.keyCode === 32 || e.keyCode === 38 || e.keyCode === 40) {
 					const target = e.target as HTMLElement;
 					if (
@@ -4107,10 +4122,6 @@ export class SongEditor
 
 	private _openPrompt(promptName: string): void {
 		log.log("_openPrompt", promptName, { docPrompt: this.doc.prompt });
-		if (promptName === "stringSustain" || promptName === "sampleLoadingStatus") {
-			this._promptManager.open(promptName);
-			return;
-		}
 		void this._applicationRouter.routePrompt(promptName);
 	}
 
@@ -4129,6 +4140,26 @@ export class SongEditor
 		void this._closeNavigatorMode();
 	}
 
+	public closePromptOnEscape(): boolean {
+		const focusedStandalone = this._promptManager.focusedStandalonePrompt;
+		const standalone = this._promptManager.standalonePrompt;
+		if (focusedStandalone !== null) {
+			this._promptManager.close(focusedStandalone);
+			return true;
+		}
+		// Stage Escape kept Navigator precedence when neither surface had focus.
+		if (
+			!this._navigatorShell.container.hidden &&
+			(standalone !== null || this._promptManager.navigatorPrompt !== null)
+		) {
+			this.closePrompt(null);
+			return true;
+		}
+		if (standalone === null) return false;
+		this._promptManager.close(standalone);
+		return true;
+	}
+
 	public popoutCurrentPrompt(): void {
 		const host = NavigatorDetachedHost.open(() => {
 			this._promptManager.dockController.undock(this._navigatorShell);
@@ -4144,9 +4175,19 @@ export class SongEditor
 			});
 	}
 
-	public promptShouldReceiveKeys = (): boolean => {
+	public isNavigatorKeyTarget(target: EventTarget | null): boolean {
+		const shell = this._navigatorShell.container;
+		return !shell.hidden && target instanceof Node && shell.contains(target);
+	}
+
+	public promptShouldReceiveKeys(): boolean {
+		const prompt = this.prompt;
+		if (prompt === null) return false;
+		if (!this._navigatorShell.container.hidden) {
+			return prompt.container.contains(document.activeElement);
+		}
 		return this._promptManager.shouldReceiveKeys();
-	};
+	}
 
 	public refocusStage = (): void => {
 		this.mainLayer.focus({ preventScroll: true });
@@ -4171,6 +4212,7 @@ export class SongEditor
 	private _handleGlobalKeyDown(event: KeyboardEvent): void {
 		if (event.isComposing) return; // Skip during IME composition
 		if (this._keyboardHandler.handleNavigatorHintShortcut(event)) return;
+		if (this.isNavigatorKeyTarget(event.target)) return;
 
 		// If mainLayer has focus, its own handler already processes keys.
 		if (this.mainLayer.contains(document.activeElement)) return;

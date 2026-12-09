@@ -71,10 +71,8 @@ export class SustainPrompt extends BasePrompt {
 					<any>Config.sustainTypeNames.indexOf(this._typeSelect.value),
 				),
 			);
-			this._doc.prompt = null;
 			this._doc.record(group);
-		} else {
-			this._close();
 		}
+		this._close();
 	}
 }

@@ -19,7 +19,7 @@ function mutableContext(): { channel: number; filters: number[] } {
 describe("application router", () => {
 	test("keeps explicit global routes immutable", async () => {
 		const opened: GlobalApplicationRoute[] = [];
-		const router = new ApplicationRouter({ openGlobal: (route) => opened.push(route) });
+		const router = new ApplicationRouter({ openGlobal: (route) => { opened.push(route); return true; } });
 		const context = mutableContext();
 		await router.route({ presentation: "global", scope: "status", context });
 		context.channel = 9;
@@ -36,7 +36,7 @@ describe("application router", () => {
 		const opened: PaneRoute[] = [];
 		let focusCount = 0;
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: (route) => { opened.push(route); return Promise.resolve(true); },
 				focus: () => { focusCount++; },
@@ -64,7 +64,7 @@ describe("application router", () => {
 		let promptState: string | null = "export";
 		const committed: PaneRoute[] = [];
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: () => {
 					promptState = null;
@@ -87,7 +87,7 @@ describe("application router", () => {
 		const globals: GlobalApplicationRoute[] = [];
 		let focusCount = 0;
 		const router = new ApplicationRouter({
-			openGlobal: (route) => globals.push(route),
+			openGlobal: (route) => { globals.push(route); return true; },
 			navigator: {
 				open: (route) => { opened.push(route); return Promise.resolve(true); },
 				focus: () => { focusCount++; },
@@ -96,22 +96,15 @@ describe("application router", () => {
 		const manager = readFileSync("editor/core/prompt-manager.ts", "utf8");
 		const standaloneScopes = new Set(["stringSustain", "sampleLoadingStatus"]);
 		const namedScopes = Array.from(manager.matchAll(/case "([^"]+)":/g), (match) => match[1]);
-		const scopes = [
-			...namedScopes.filter((scope) => !standaloneScopes.has(scope)),
-			"tipPromptScope",
-		];
+		const scopes = [...namedScopes, "tipPromptScope"];
 		for (const scope of scopes) await router.routePrompt(scope, { channel: 4 });
-		expect(opened.map((route) => route.paneId)).toEqual(scopes);
+		const expectedNavigator = scopes.filter((scope) => !standaloneScopes.has(scope));
+		expect(opened.map((route) => route.paneId)).toEqual(expectedNavigator);
 		expect(opened[0].context).toEqual({ channel: 4 });
-		expect(focusCount).toBe(scopes.length);
-		expect(globals).toEqual([]);
-		expect(manager).toContain('case "stringSustain":');
-		expect(manager).toContain('case "sampleLoadingStatus":');
-		const songEditor = readFileSync("editor/song-editor.ts", "utf8");
-		expect(songEditor).toContain(
-			'promptName === "stringSustain" || promptName === "sampleLoadingStatus"',
-		);
-		expect(songEditor).toContain("this._promptManager.open(promptName);");
+		expect(focusCount).toBe(expectedNavigator.length);
+		expect(globals).toEqual(scopes.filter((scope) => standaloneScopes.has(scope)).map((scope) => ({
+			presentation: "global", scope, context: { channel: 4 },
+		})));
 		expect(manager).not.toContain('case "instrumentTags":');
 		expect(manager).not.toContain('case "instrumentBrowser":');
 		expect(manager).not.toContain('case "addExternal":');
@@ -122,7 +115,7 @@ describe("application router", () => {
 	test("routes aggregate import and export scopes unchanged without Help context", async () => {
 		const opened: PaneRoute[] = [];
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: (route) => {
 					opened.push(route);
@@ -158,7 +151,7 @@ describe("application router", () => {
 	test("routes named editor tips through the canonical Help pane", async () => {
 		const opened: PaneRoute[] = [];
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: (route) => { opened.push(route); return Promise.resolve(true); },
 				focus: () => {},
@@ -255,7 +248,7 @@ describe("application router", () => {
 	test("denied Navigator open skips focus side effects", async () => {
 		let focusCount = 0;
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				open: () => Promise.resolve(false),
 				focus: () => { focusCount++; },
@@ -358,7 +351,7 @@ describe("application router", () => {
 		let opens = 0;
 		let focusCount = 0;
 		const router = new ApplicationRouter({
-			openGlobal: () => {},
+			openGlobal: () => undefined,
 			navigator: {
 				canOpen: () => "Unavailable for focused instrument.",
 				open: () => { opens++; return Promise.resolve(true); },
@@ -374,7 +367,7 @@ describe("application router", () => {
 	test("rejects invalid routes synchronously before invoking targets", () => {
 		let opens = 0;
 		const router = new ApplicationRouter({
-			openGlobal: () => { opens++; },
+			openGlobal: () => { opens++; return true; },
 			navigator: { open: () => { opens++; return Promise.resolve(true); }, focus: () => {} },
 		});
 		expect(() => router.route({ presentation: "global", scope: "" })).toThrow(

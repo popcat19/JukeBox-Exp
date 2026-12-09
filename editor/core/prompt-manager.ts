@@ -119,8 +119,12 @@ export class PromptRootOwnership {
 		};
 	}
 
+	isNavigatorOwned(prompt: Prompt): boolean {
+		return this.navigatorOwned.has(prompt);
+	}
+
 	bringLegacyPromptToFront(prompt: Prompt, legacyHost: HTMLElement): boolean {
-		if (this.navigatorOwned.has(prompt)) return false;
+		if (this.isNavigatorOwned(prompt)) return false;
 		if (legacyHost.lastElementChild !== prompt.container) legacyHost.append(prompt.container);
 		return true;
 	}
@@ -245,6 +249,31 @@ export class PromptManager {
 		return this._focusedPrompt;
 	}
 
+	public get focusedStandalonePrompt(): Prompt | null {
+		const active = document.activeElement;
+		return (
+			this._prompts.find(
+				(prompt) =>
+					!this._rootOwnership.isNavigatorOwned(prompt) &&
+					prompt.container.contains(active),
+			) ?? null
+		);
+	}
+
+	public get standalonePrompt(): Prompt | null {
+		return (
+			this.focusedStandalonePrompt ??
+			this._prompts.findLast((prompt) => !this._rootOwnership.isNavigatorOwned(prompt)) ??
+			null
+		);
+	}
+
+	public get navigatorPrompt(): Prompt | null {
+		return (
+			this._prompts.findLast((prompt) => this._rootOwnership.isNavigatorOwned(prompt)) ?? null
+		);
+	}
+
 	public get dockController(): PromptDock {
 		return this._dock;
 	}
@@ -311,7 +340,7 @@ export class PromptManager {
 			this._updatePromptFocus();
 		}
 		this._playbackOwnership.close(prompt, () => this._host.doc.performance.play());
-		this._host.doc.prompt = this._focusedPrompt?.name ?? null;
+		this._host.doc.prompt = this.navigatorPrompt?.name ?? null;
 		this._host.doc.notifier.changed();
 	}
 
@@ -326,7 +355,7 @@ export class PromptManager {
 
 	private _pendingClickInfo: { clientX: number; clientY: number; elRect: DOMRect } | null = null;
 
-	public open(promptName: string): void {
+	public open(promptName: string): boolean {
 		log.log("open", promptName, {
 			docPrompt: this._host.doc.prompt,
 			focused: this._focusedPrompt?.name ?? null,
@@ -355,10 +384,11 @@ export class PromptManager {
 		);
 		if (!availability.available) {
 			log.log("open: unavailable focused route", promptName, availability.error);
-			return;
+			return false;
 		}
-		this._host.doc.openPrompt(promptName);
+		if (this._openingForNavigator) this._host.doc.openPrompt(promptName);
 		this._setPrompt(promptName);
+		return true;
 	}
 
 	public sync(promptName: string | null): void {
@@ -383,6 +413,8 @@ export class PromptManager {
 		if (prompt) {
 			const index = this._prompts.indexOf(prompt);
 			if (index !== -1) {
+				const hadFocus = prompt.container.contains(document.activeElement);
+				const navigatorOwned = this._rootOwnership.isNavigatorOwned(prompt);
 				this._promptDragDisposers.get(prompt)?.();
 				this._promptDragDisposers.delete(prompt);
 				this._focusController.detachPrompt(prompt);
@@ -410,9 +442,11 @@ export class PromptManager {
 					this._focusedPrompt = this._prompts[this._prompts.length - 1] || null;
 					this._updatePromptFocus();
 				}
-				const nextName = this._focusedPrompt ? this._focusedPrompt.name! : null;
-				this._host.doc.prompt = nextName;
+				if (navigatorOwned) {
+					this._host.doc.prompt = this.navigatorPrompt?.name ?? null;
+				}
 				this._host.doc.notifier.changed();
+				if (hadFocus) this._host.refocusStage();
 			}
 		}
 		if (this._prompts.length === 0 && prompt != null) {
@@ -426,7 +460,6 @@ export class PromptManager {
 				this._host.promptContainer.style.display = "none";
 				this._hideContainerTimer = null;
 			}, 150);
-			this._host.refocusStage();
 		}
 	}
 
@@ -513,6 +546,7 @@ export class PromptManager {
 			});
 			this._focusedPrompt = existing;
 			this._updatePromptFocus();
+			if (!this._openingForNavigator) existing.container.focus({ preventScroll: true });
 			return;
 		}
 
