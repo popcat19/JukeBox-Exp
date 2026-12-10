@@ -14,8 +14,8 @@ Purpose: Defines navigator contracts, persistent shell, runtime, and identity ow
 - `route-catalog.ts` - Authoritative dashboard groups, route labels, composition metadata, and Other tools derivation
 - `route-hints.ts` - Deterministic fixed-width base-26 route hint generation
 - `ownership.ts` - Generation-safe ownership for one live pane
-- `navigator-runtime.ts` - Serialized attached and detached pane coordination
-- `navigator-route-host.ts` - Transitional adapter owning flattened legacy Prompt roots and typed transient import delivery
+- `navigator-runtime.ts` - Serialized attached and detached pane coordination, commit-time route guards, and committed transfer notification
+- `navigator-route-host.ts` - Transitional adapter owning one flattened legacy Prompt root per live pane
 - `native-panes.ts` - Native pane domain routing
 - `navigator-detached-host.ts` - Same-origin detached window host and close coordination
 - `prompt-pane-owner.ts` - Shared attached prompt-root flattening and native prompt lifecycle adapter

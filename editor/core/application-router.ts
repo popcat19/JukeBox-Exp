@@ -5,6 +5,7 @@ import {
 	type DetachedFocusObservation,
 	isSerializableValue,
 	type NavigatorCommandReference,
+	type NavigatorOpenGuard,
 	type NavigatorOpenOutcome,
 	type PaneRoute,
 	type SerializableValue,
@@ -30,7 +31,11 @@ export type ApplicationRoute = GlobalApplicationRoute | NavigatorCommandReferenc
 
 export interface NavigatorRouteTarget {
 	canOpen?(route: PaneRoute): string | undefined;
-	open(route: PaneRoute, observation?: DetachedFocusObservation): Promise<NavigatorOpenOutcome>;
+	open(
+		route: PaneRoute,
+		observation?: DetachedFocusObservation,
+		guard?: NavigatorOpenGuard,
+	): Promise<NavigatorOpenOutcome>;
 	onAttachedOpen?(route: PaneRoute): void;
 	focus(): void;
 }
@@ -79,6 +84,29 @@ function snapshotGlobalRoute(route: GlobalApplicationRoute): GlobalApplicationRo
 	});
 }
 
+function resolveNavigatorPrompt(
+	scope: string,
+	context?: SerializableValue,
+): NavigatorCommandReference {
+	const command = getPromptCommand(scope);
+	const isTipScope = command === undefined && scope !== "tipPromptScope";
+	const routeContext = isTipScope
+		? {
+				tipName: scope,
+				sourceScope: scope,
+				...(context === undefined ? {} : { source: context }),
+			}
+		: context;
+	return {
+		presentation: "navigator",
+		commandId: command?.id ?? "legacy-prompt",
+		route: {
+			paneId: isTipScope ? "tipPromptScope" : scope,
+			...(routeContext === undefined ? {} : { context: routeContext }),
+		},
+	};
+}
+
 export class ApplicationRouter {
 	constructor(private readonly targets: ApplicationRouterTargets) {}
 
@@ -97,24 +125,14 @@ export class ApplicationRouter {
 		scope: string,
 		context?: SerializableValue,
 		observation?: DetachedFocusObservation,
+		onAttached?: (route: PaneRoute) => void,
+		reuseAttached?: (route: PaneRoute) => boolean,
 	): Promise<NavigatorOpenOutcome> {
-		const command = getPromptCommand(scope);
-		const isTipScope = command === undefined && scope !== "tipPromptScope";
-		const paneId = isTipScope ? "tipPromptScope" : scope;
-		const routeContext = isTipScope
-			? {
-					tipName: scope,
-					sourceScope: scope,
-					...(context === undefined ? {} : { source: context }),
-				}
-			: context;
 		return this.routeNavigator(
-			{
-				presentation: "navigator",
-				commandId: command?.id ?? "legacy-prompt",
-				route: { paneId, ...(routeContext === undefined ? {} : { context: routeContext }) },
-			},
+			resolveNavigatorPrompt(scope, context),
 			observation,
+			onAttached,
+			reuseAttached,
 		);
 	}
 
@@ -128,6 +146,8 @@ export class ApplicationRouter {
 	private routeNavigator(
 		route: NavigatorCommandReference,
 		observation?: DetachedFocusObservation,
+		onAttached?: (route: PaneRoute) => void,
+		reuseAttached?: (route: PaneRoute) => boolean,
 	): Promise<NavigatorOpenOutcome> {
 		if (typeof route.commandId !== "string" || route.commandId.length === 0) {
 			throw new TypeError("navigator commandId must be a non-empty string");
@@ -135,9 +155,18 @@ export class ApplicationRouter {
 		const navigator = this.targets.navigator;
 		if (navigator === undefined) throw new Error("navigator routing is not configured");
 		const paneRoute = snapshotPaneRoute(route.route);
-		if (navigator.canOpen?.(paneRoute) !== undefined) return Promise.resolve("denied");
-		return navigator.open(paneRoute, observation).then((outcome) => {
+		const unavailable = () => navigator.canOpen?.(paneRoute) !== undefined;
+		if (reuseAttached === undefined && unavailable()) return Promise.resolve("denied");
+		const guard: NavigatorOpenGuard | undefined =
+			reuseAttached === undefined
+				? undefined
+				: (pendingRoute) => {
+						if (reuseAttached(pendingRoute)) return "reused-attached";
+						return unavailable() ? "denied" : undefined;
+					};
+		return navigator.open(paneRoute, observation, guard).then((outcome) => {
 			if (outcome === "attached") {
+				onAttached?.(paneRoute);
 				navigator.onAttachedOpen?.(paneRoute);
 				navigator.focus();
 			}

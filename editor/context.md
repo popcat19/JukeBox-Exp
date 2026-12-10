@@ -9,8 +9,8 @@
 ## Root Files
 
 - `main.ts` - Initializes and starts the editor application
-- `song-editor.ts` - Main editor entry point and orchestration
-- `song-document.ts` - Represents the editable song state document
+- `song-editor.ts` - Main editor entry point and orchestration, including document prompt reconciliation
+- `song-document.ts` - Represents the editable song state document, with a generation for prompt value changes
 - `song-custom-samples.ts` - Manages user uploaded custom audio samples
 
 ## Subdirectories

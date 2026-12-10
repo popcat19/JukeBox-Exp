@@ -7,7 +7,7 @@ Purpose: bun:test test files covering editor, synth, and shared modules.
 - `test-helpers.ts`, Shared test fixtures (Song factories, assertion helpers)
 - `TESTING.md`, Conventions doc + source-to-test cross-reference table
 - `application-router.test.ts`, Behavioral and structural tests for standalone and Navigator routing, funnel convergence, immutable context, and ordered import delivery
-- `song-editor-prompt-routing.test.ts`, Behavioral tests for standalone opening, Escape, and key routing with a docked Navigator pane
+- `song-editor-prompt-routing.test.ts`, Behavioral tests for prompt ownership, route identity and requested-alias publication, queue-ordered direct-close and open reconciliation, standalone opening, Escape, and key routing
 - `command-palette.test.ts`, Behavioral tests for rendering, state-preserving Escape, prompt Escape order, slash guards, and menu/key route convergence
 - `command-registry.test.ts`, Behavioral tests for shared command metadata, fuzzy ranking, routing, and one-based bar conversion
 - `barrel-exports.test.ts`, Barrel re-export contract tests for synth, editor/ui, shared

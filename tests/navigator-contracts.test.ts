@@ -1993,7 +1993,6 @@ describe("navigator shell", () => {
 		Object.defineProperty(globalThis, "document", { configurable: true, value: new Window().document });
 		const effects: string[] = [];
 		const promptContainer = document.createElement("div");
-		let current: Prompt | null = null;
 		let navigatorClaimed = false;
 		let keyCount = 0;
 		let openedContext: SerializableValue | undefined;
@@ -2011,7 +2010,7 @@ describe("navigator shell", () => {
 				cancel.className = "cancelButton";
 				container.append(titlebar, cancel, `domain:${scope}`);
 				promptContainer.append(container);
-				current = {
+				return {
 					id: 1,
 					name: scope,
 					container,
@@ -2026,7 +2025,6 @@ describe("navigator shell", () => {
 			};
 		const prompts = {
 			openForNavigator: openPrompt,
-			get prompt(): Prompt | null { return current; },
 			claimNavigatorOwnership: () => {
 				navigatorClaimed = true;
 				return () => { navigatorClaimed = false; };
@@ -2036,7 +2034,6 @@ describe("navigator shell", () => {
 				prompt.container.remove();
 				expect(prompt.container.querySelectorAll("[data-pmd-role]")).toHaveLength(0);
 				prompt.cleanUp();
-				current = null;
 			},
 		};
 		const shell = new NavigatorShell();

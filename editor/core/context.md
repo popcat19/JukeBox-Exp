@@ -1,6 +1,6 @@
 # editor/core context
 
-- `application-router.ts`, Routes global prompt actions and Navigator commands through one immutable boundary
+- `application-router.ts`, Resolves Navigator prompt identity and dispatches global and Navigator routes through one immutable boundary
 - `index.ts`, Barrel re-export of editor core modules
 - `history-manager.ts`, Abstraction over browser undo/redo history with dual-mode storage (window.history + sessionStorage fallback)
 - `change.ts`, Defines base classes for undoable and grouped editor mutations
@@ -24,7 +24,7 @@
 - `prompt-focus-controller.ts`, Manages Hyprland-style focus behavior for prompt dialogs
 - `prompt-dock.ts`, Snaps prompts to the L/R edge outside the editor with up to two stacked slots per side and resizable dividers
 - `prompt-drag.ts`, Attaches reusable bounded whole-surface dragging to prompt containers
-- `prompt-manager.ts`, owns prompt stack, focus, drag, position memory, and enter/exit animation
+- `prompt-manager.ts`, Constructs legacy Navigator roots per owner and manages opener focus, standalone reuse, drag, and position memory
 - `prompt-popout.ts`, detaches a prompt into a separate OS window via window.open, cloning editor styles through canonical tagged slots (data-jb-style) via injectGlobalStyles with a popout-base tagged reset, and syncing theme changes
 - `selection.ts`, Manages note and bar selection state with clipboard copy/paste support
 - `song-doc-like.ts`, Narrow DOM-free document contract consumed by editor/changes/* to break the SongDocument type cycle

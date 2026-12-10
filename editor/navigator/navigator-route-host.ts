@@ -8,8 +8,7 @@ import { guardNavigatorRoute } from "./route-catalog";
 import { canonicalRouteIdentity } from "./route-identity";
 
 interface LegacyPromptManager {
-	readonly prompt: Prompt | null;
-	openForNavigator(scope: string, context?: SerializableValue): void;
+	openForNavigator(scope: string, context?: SerializableValue): Prompt | null;
 	disposeNavigatorPrompt(prompt: Prompt): void;
 	claimNavigatorOwnership(prompt: Prompt): () => void;
 }
@@ -24,8 +23,7 @@ export class LegacyPromptPaneFactory {
 
 	create = (route: PaneRoute): PaneOwner => {
 		guardNavigatorRoute(route, this.getFocusedInstrument?.());
-		this.prompts.openForNavigator(route.paneId, route.context);
-		const prompt = this.prompts.prompt;
+		const prompt = this.prompts.openForNavigator(route.paneId, route.context);
 		if (prompt === null || prompt.name !== route.paneId) {
 			throw new Error(`legacy prompt factory failed for ${route.paneId}`);
 		}

@@ -215,9 +215,11 @@ describe("application router", () => {
 		expect(songEditor).toContain("new NavigatorRuntime(");
 		expect(songEditor).toContain("this._promptContainer.append(this._navigatorShell.container);");
 		expect(songEditor).toContain(
-			"open: (route, observation) => this._navigatorRuntime.open(route, observation)",
+			"this._navigatorRuntime.open(route, observation, guard)",
 		);
-		expect(songEditor).toContain("this.doc.prompt = route.paneId;");
+		expect(songEditor).toContain(
+			"this._publishAttachedPrompt(route.paneId, this._navigatorRuntime.attachedOwner);",
+		);
 		expect(songEditor).toContain("this._promptManager.handleImportFile(file, rafWin);");
 		expect(songEditor).not.toContain('_navigatorRuntime.openThen({ paneId: "import" }');
 		expect(manager).toContain("const prompt = new ImportPrompt(this._host.doc);");
@@ -265,11 +267,16 @@ describe("application router", () => {
 		if (ownsDom) GlobalRegistrator.register();
 		try {
 			const { SongEditor } = await import("../editor/song-editor");
+			const { SongDocument } = await import("../editor/song-document");
 			type PromptChangeHost = {
-				doc: { prompt: string | null };
+				doc: SongDocument;
 				_lastPrompt: string | null;
 				_pendingPromptChange: { requested: string | null } | null;
-				_queuedPromptChange: string | null | undefined;
+				_queuedPromptChange: { requested: string | null; generation: number } | null;
+				_completedDocPromptOpen: null;
+				_closedPromptGeneration: number;
+				_handledPromptGeneration: number;
+				_directPromptCloses: number;
 				_onDocPromptChange(): void;
 				_applicationRouter: { routeNavigatorPrompt(scope: string): Promise<NavigatorOpenOutcome> };
 				_closeNavigatorMode(): Promise<boolean>;
@@ -280,19 +287,19 @@ describe("application router", () => {
 				reject(error: Error): void;
 			};
 			const attempts: Attempt[] = [];
-			const onDocPromptChange = (
-				SongEditor.prototype as unknown as {
-					_onDocPromptChange(this: PromptChangeHost): void;
-				}
-			)._onDocPromptChange;
-			const host: PromptChangeHost = {
-				doc: { prompt: "theme" },
+			const doc = new SongDocument();
+			doc.prompt = "theme";
+			const host = Object.assign(Object.create(SongEditor.prototype) as PromptChangeHost, {
+				doc,
 				_lastPrompt: "export",
 				_pendingPromptChange: null,
-				_queuedPromptChange: undefined,
-				_onDocPromptChange: () => { onDocPromptChange.call(host); },
+				_queuedPromptChange: null,
+				_completedDocPromptOpen: null,
+				_closedPromptGeneration: 0,
+				_handledPromptGeneration: 0,
+				_directPromptCloses: 0,
 				_applicationRouter: {
-					routeNavigatorPrompt: (scope) => {
+					routeNavigatorPrompt: (scope: string) => {
 						let resolve!: (outcome: NavigatorOpenOutcome) => void;
 						let reject!: (error: Error) => void;
 						const result = new Promise<NavigatorOpenOutcome>((accept, deny) => {
@@ -301,16 +308,13 @@ describe("application router", () => {
 						});
 						attempts.push({ scope, resolve, reject });
 						return result.then((outcome) => {
-							if (outcome === "attached") {
-								host._lastPrompt = scope;
-								host.doc.prompt = scope;
-							}
+							if (outcome === "attached") host._lastPrompt = scope;
 							return outcome;
 						});
 					},
 				},
 				_closeNavigatorMode: () => Promise.resolve(false),
-			};
+			} satisfies Omit<PromptChangeHost, "_onDocPromptChange">);
 
 			host._onDocPromptChange();
 			host._onDocPromptChange();

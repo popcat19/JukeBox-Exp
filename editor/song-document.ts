@@ -56,7 +56,18 @@ export class SongDocument {
 	public trackVisibleChannels: number = 4;
 	public barScrollPos: number = 0;
 	public channelScrollPos: number = 0;
-	private _prompt: string | null = null;
+	private _promptValue: string | null = null;
+	private _promptGeneration: number = 0;
+	private get _prompt(): string | null {
+		return this._promptValue;
+	}
+	private set _prompt(value: string | null) {
+		this._promptValue = value;
+		this._promptGeneration++;
+	}
+	public get promptGeneration(): number {
+		return this._promptGeneration;
+	}
 	public get prompt(): string | null {
 		return this._prompt;
 	}

@@ -10,6 +10,7 @@
 import { HarmonicsEditorPrompt } from "../components/harmonics-editor";
 import type { PatternEditor } from "../components/pattern-editor";
 import { type SpectrumEditor, SpectrumEditorPrompt } from "../components/spectrum-editor";
+import type { SerializableValue } from "../navigator/contracts";
 import { getNavigatorRouteAvailability } from "../navigator/route-catalog";
 import { BeatsPerBarPrompt } from "../prompts/beats-per-bar-prompt";
 import { ChannelSettingsPrompt } from "../prompts/channel-settings-prompt";
@@ -145,9 +146,6 @@ const _noPlayPausePrompts: ReadonlySet<Function> = new Set([
 export class PromptManager {
 	private readonly _prompts: Prompt[] = [];
 	private _hideContainerTimer: ReturnType<typeof setTimeout> | null = null;
-	private _openingForNavigator: boolean = false;
-	private _navigatorTipName: string | null = null;
-	private _navigatorTipSourceScope: string | null = null;
 	// Cursor position and target element rect at last click before a
 	// prompt opens. Used by _spawnNearCursor for desktop desktop
 	// (near cursor) vs mobile (centered) spawning.
@@ -246,7 +244,29 @@ export class PromptManager {
 	}
 
 	public get prompt(): Prompt | null {
-		return this._focusedPrompt;
+		return this._focusedPrompt !== null && this._canFocusInOpener(this._focusedPrompt)
+			? this._focusedPrompt
+			: null;
+	}
+
+	private _canFocusInOpener(prompt: Prompt): boolean {
+		return (
+			!this._rootOwnership.isNavigatorOwned(prompt) ||
+			prompt.container.ownerDocument === document
+		);
+	}
+
+	private _focusFallback(): Prompt | null {
+		return this._prompts.findLast((prompt) => this._canFocusInOpener(prompt)) ?? null;
+	}
+
+	public releaseDetachedNavigatorFocus(root: HTMLElement): void {
+		const prompt = this._prompts.find((prompt) => prompt.container === root);
+		if (prompt === undefined || this._canFocusInOpener(prompt)) return;
+		this._focusController.detachPrompt(prompt);
+		if (this._focusedPrompt !== prompt) return;
+		this._focusedPrompt = this._focusFallback();
+		this._updatePromptFocus();
 	}
 
 	public get focusedStandalonePrompt(): Prompt | null {
@@ -274,6 +294,15 @@ export class PromptManager {
 		);
 	}
 
+	public get attachedNavigatorPrompt(): Prompt | null {
+		return (
+			this._prompts.findLast(
+				(prompt) =>
+					this._rootOwnership.isNavigatorOwned(prompt) && this._canFocusInOpener(prompt),
+			) ?? null
+		);
+	}
+
 	public get dockController(): PromptDock {
 		return this._dock;
 	}
@@ -297,23 +326,8 @@ export class PromptManager {
 		prompt.handleExternalFile(file, rafWin, finish, isCurrent, finish);
 	}
 
-	public openForNavigator(promptName: string, context?: unknown): void {
-		const tipContext =
-			promptName === "tipPromptScope" && context !== null && typeof context === "object"
-				? (context as { tipName?: unknown; sourceScope?: unknown })
-				: null;
-		this._navigatorTipName =
-			typeof tipContext?.tipName === "string" ? tipContext.tipName : null;
-		this._navigatorTipSourceScope =
-			typeof tipContext?.sourceScope === "string" ? tipContext.sourceScope : null;
-		this._openingForNavigator = true;
-		try {
-			this.open(promptName);
-		} finally {
-			this._openingForNavigator = false;
-			this._navigatorTipName = null;
-			this._navigatorTipSourceScope = null;
-		}
+	public openForNavigator(promptName: string, context?: SerializableValue): Prompt | null {
+		return this._setPrompt(promptName, { context });
 	}
 
 	public syncBackdropPreference(): void {
@@ -336,7 +350,7 @@ export class PromptManager {
 		prompt.container.remove();
 		prompt.cleanUp();
 		if (this._focusedPrompt === prompt) {
-			this._focusedPrompt = this._prompts[this._prompts.length - 1] || null;
+			this._focusedPrompt = this._focusFallback();
 			this._updatePromptFocus();
 		}
 		this._playbackOwnership.close(prompt, () => this._host.doc.performance.play());
@@ -345,7 +359,7 @@ export class PromptManager {
 
 	// Programmatic popout for the currently-focused prompt (keybinding).
 	public popoutCurrent(): void {
-		const p = this._focusedPrompt;
+		const p = this.prompt;
 		if (!p || !_popoutCapablePrompts.has(p.constructor)) return;
 		if (this._popout.isOpen(p)) return;
 		this._dock.undock(p);
@@ -385,7 +399,6 @@ export class PromptManager {
 			log.log("open: unavailable focused route", promptName, availability.error);
 			return false;
 		}
-		if (this._openingForNavigator) this._host.doc.openPrompt(promptName);
 		this._setPrompt(promptName);
 		return true;
 	}
@@ -407,13 +420,16 @@ export class PromptManager {
 			stack: this._prompts.map((p) => p.name),
 		});
 		if (prompt == null) {
-			prompt = this._focusedPrompt || this._prompts[this._prompts.length - 1];
+			prompt = this.prompt ?? this._focusFallback();
 		}
 		if (prompt) {
+			if (this._rootOwnership.isNavigatorOwned(prompt)) {
+				prompt.closeCallback?.(prompt);
+				return;
+			}
 			const index = this._prompts.indexOf(prompt);
 			if (index !== -1) {
 				const hadFocus = prompt.container.contains(document.activeElement);
-				const navigatorOwned = this._rootOwnership.isNavigatorOwned(prompt);
 				this._promptDragDisposers.get(prompt)?.();
 				this._promptDragDisposers.delete(prompt);
 				this._focusController.detachPrompt(prompt);
@@ -438,11 +454,8 @@ export class PromptManager {
 				}
 				target.cleanUp();
 				if (this._focusedPrompt === target) {
-					this._focusedPrompt = this._prompts[this._prompts.length - 1] || null;
+					this._focusedPrompt = this._focusFallback();
 					this._updatePromptFocus();
-				}
-				if (navigatorOwned) {
-					this._host.doc.prompt = this.navigatorPrompt?.name ?? null;
 				}
 				this._host.doc.notifier.changed();
 				if (hadFocus) this._host.refocusStage();
@@ -463,13 +476,14 @@ export class PromptManager {
 	}
 
 	public shouldReceiveKeys(): boolean {
-		return this._focusController.shouldPromptReceiveKeys(this._focusedPrompt);
+		return this._focusController.shouldPromptReceiveKeys(this.prompt);
 	}
 
 	public repositionOutOfBounds(): void {
 		const containerWidth = this._host.mainLayer.clientWidth;
 		const containerHeight = this._host.mainLayer.clientHeight;
 		for (const p of this._prompts) {
+			if (this._rootOwnership.isNavigatorOwned(p)) continue;
 			if (this._dock.isDocked(p)) continue;
 			if (this._popout.isOpen(p)) continue;
 			const savedPos = this._promptPositions.get(p.name!);
@@ -533,20 +547,29 @@ export class PromptManager {
 		}
 	}
 
-	private _setPrompt(promptName: string | null): void {
+	private _setPrompt(
+		promptName: string | null,
+		navigator?: { context: SerializableValue | undefined },
+	): Prompt | null {
 		if (promptName == null) {
 			this.close(null);
-			return;
+			return null;
 		}
-		const existing = this._prompts.find((p) => p.name === promptName);
+		// NavigatorRuntime already deduplicates by canonical identity before creating an owner.
+		const existing =
+			navigator === undefined
+				? this._prompts.find(
+						(p) => p.name === promptName && !this._rootOwnership.isNavigatorOwned(p),
+					)
+				: undefined;
 		if (existing) {
 			log.log("_setPrompt: existing found, refocusing", promptName, {
 				stack: this._prompts.map((p) => p.name),
 			});
 			this._focusedPrompt = existing;
 			this._updatePromptFocus();
-			if (!this._openingForNavigator) existing.container.focus({ preventScroll: true });
-			return;
+			existing.container.focus({ preventScroll: true });
+			return existing;
 		}
 
 		log.log("_setPrompt: creating new", promptName);
@@ -556,7 +579,7 @@ export class PromptManager {
 		);
 		if (!availability.available) {
 			log.log("_setPrompt: unavailable focused route", promptName, availability.error);
-			return;
+			return null;
 		}
 
 		const doc = this._host.doc;
@@ -663,8 +686,16 @@ export class PromptManager {
 				newPrompt = new KeyboardShortcutsPrompt(doc);
 				break;
 			case "tipPromptScope": {
-				const tipName = this._navigatorTipName ?? "tipPromptScope";
-				newPrompt = new TipPrompt(doc, tipName, this._navigatorTipSourceScope ?? tipName);
+				const context = navigator?.context;
+				const tipContext =
+					context !== null && typeof context === "object"
+						? (context as { tipName?: unknown; sourceScope?: unknown })
+						: null;
+				const tipName =
+					typeof tipContext?.tipName === "string" ? tipContext.tipName : promptName;
+				const sourceScope =
+					typeof tipContext?.sourceScope === "string" ? tipContext.sourceScope : tipName;
+				newPrompt = new TipPrompt(doc, tipName, sourceScope);
 				break;
 			}
 			default:
@@ -672,7 +703,7 @@ export class PromptManager {
 				break;
 		}
 
-		if (!newPrompt) return;
+		if (!newPrompt) return null;
 
 		newPrompt.name = promptName;
 		newPrompt.closeCallback = (p) => {
@@ -692,7 +723,7 @@ export class PromptManager {
 
 		this._playbackOwnership.open(
 			newPrompt,
-			!this._openingForNavigator && !_noPlayPausePrompts.has(newPrompt.constructor),
+			navigator === undefined && !_noPlayPausePrompts.has(newPrompt.constructor),
 			doc.synth.playing,
 			() => {
 				doc.performance.pause();
@@ -727,6 +758,7 @@ export class PromptManager {
 		// are transform-safe, so the scale(0.96) from-state does not skew
 		// the measurement.
 		const afterPos = (): void => {
+			if (this._rootOwnership.isNavigatorOwned(newPrompt)) return;
 			if (cursorInfo) {
 				this._spawnNearCursor(newPrompt, promptName, cursorInfo);
 			} else if (savedPos) {
@@ -756,6 +788,7 @@ export class PromptManager {
 
 		newPrompt.container.setAttribute("tabindex", "-1");
 		newPrompt.container.focus({ preventScroll: true });
+		return newPrompt;
 	}
 
 	// Adds the "pop out" button to a capable prompt's titlebar. Toggling it
@@ -918,7 +951,8 @@ export class PromptManager {
 		const dispose = attachPromptDrag({
 			container: prompt.container,
 			bounds: this._host.mainLayer,
-			isDisabled: () => this._popout.isOpen(prompt),
+			isDisabled: () =>
+				this._rootOwnership.isNavigatorOwned(prompt) || this._popout.isOpen(prompt),
 			getPosition: () => {
 				if (!this._dock.isDocked(prompt)) {
 					return this._promptPositions.get(promptName) || { x: 0, y: 0 };

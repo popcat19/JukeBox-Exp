@@ -107,6 +107,7 @@ import { NavigatorRuntime } from "./navigator/navigator-runtime";
 import { NavigatorShell } from "./navigator/navigator-shell";
 import type { PaneOwner } from "./navigator/ownership";
 import { getNavigatorRouteAvailability } from "./navigator/route-catalog";
+import { canonicalRouteIdentity } from "./navigator/route-identity";
 import { CustomChipPrompt } from "./prompts/custom-chip-prompt";
 import type { Prompt } from "./prompts/prompt";
 import {
@@ -154,6 +155,22 @@ import { CustomChipCanvas } from "./rendering/custom-chip-canvas";
 declare const GIT_HASH: string;
 declare const GIT_BRANCH: string;
 declare const BUILD_DATE: string;
+
+interface DocPromptIntent {
+	readonly requested: string | null;
+	readonly generation: number;
+}
+
+interface CompletedDocPromptOpen {
+	readonly requested: string;
+	readonly paneId: string;
+	readonly owner: PaneOwner;
+	readonly closeBoundary: number;
+}
+
+function isStandalonePrompt(requested: string | null): boolean {
+	return requested !== null && getPromptPresentation(requested) === "global";
+}
 
 export class SongEditor
 	implements
@@ -2337,7 +2354,7 @@ export class SongEditor
 				? this._nativePanes.create(route)
 				: this._legacyPromptPanes.create(route),
 		(owner) => {
-			this._onDetachedPaneClosed(owner);
+			this._reconcileUnattachedPane(owner);
 		},
 	);
 	private readonly _applicationRouter: ApplicationRouter = new ApplicationRouter({
@@ -2350,11 +2367,10 @@ export class SongEditor
 				);
 				return result.available ? undefined : result.error;
 			},
-			open: (route, observation) => this._navigatorRuntime.open(route, observation),
+			open: (route, observation, guard) =>
+				this._navigatorRuntime.open(route, observation, guard),
 			onAttachedOpen: (route) => {
-				this._lastPromptOwner = this._navigatorRuntime.attachedOwner;
-				this._lastPrompt = route.paneId;
-				this.doc.prompt = route.paneId;
+				this._publishAttachedPrompt(route.paneId, this._navigatorRuntime.attachedOwner);
 			},
 			focus: () => {
 				this._navigatorShell.focus();
@@ -2365,65 +2381,152 @@ export class SongEditor
 	private _highlightedInstrumentIndex: number = -1;
 	private _lastPrompt: string | null = null;
 	private _lastPromptOwner: PaneOwner | null = null;
-	private _pendingPromptChange: { requested: string | null } | null = null;
-	private _queuedPromptChange: string | null | undefined;
+	private _pendingPromptChange: DocPromptIntent | null = null;
+	private _queuedPromptChange: DocPromptIntent | null = null;
+	private _completedDocPromptOpen: CompletedDocPromptOpen | null = null;
+	private _handledPromptGeneration = 0;
+	private _directPromptCloses = 0;
+	private _closedPromptGeneration = 0;
+	private _promptWatcherDeferred = false;
 
-	private _onDetachedPaneClosed(owner: PaneOwner): void {
+	private _unreadDocPrompt(): DocPromptIntent | null {
+		const generation = this.doc.promptGeneration;
+		const requested = this.doc.prompt;
+		// Direct close retires Navigator intent, not an unread standalone action.
+		if (
+			generation > this._handledPromptGeneration &&
+			(generation > this._closedPromptGeneration || isStandalonePrompt(requested))
+		) {
+			return { requested, generation };
+		}
+		return this._queuedPromptChange;
+	}
+
+	private _mirrorDocPrompt(scope: string | null): void {
+		this.doc.prompt = scope;
+		this._handledPromptGeneration = this.doc.promptGeneration;
+	}
+
+	private _publishAttachedPrompt(scope: string | null, owner: PaneOwner | null): void {
+		this._lastPromptOwner = owner;
+		this._lastPrompt = scope;
+		if (this._pendingPromptChange === null && this._unreadDocPrompt() === null) {
+			this._mirrorDocPrompt(scope);
+		}
+	}
+
+	private _reconcileUnattachedPane(owner: PaneOwner): void {
 		if (this._lastPromptOwner !== owner) return;
 		const clearDocPrompt =
 			this._navigatorRuntime.attachedOwner === null &&
 			this.doc.prompt === this._lastPrompt &&
 			this._pendingPromptChange === null &&
-			this._queuedPromptChange === undefined;
-		// A denied request must not roll back to a disposed owner.
+			this._unreadDocPrompt() === null;
+		// A denied request must not roll back to an owner that is no longer attached.
 		this._lastPromptOwner = null;
 		this._lastPrompt = null;
-		if (clearDocPrompt) this.doc.prompt = null;
+		if (clearDocPrompt) this._mirrorDocPrompt(null);
 	}
 
 	private _onDocPromptChange(): void {
-		const requested = this.doc.prompt;
-		if (requested !== null && getPromptPresentation(requested) === "global") {
-			// Standalone actions consume requests without publishing a Navigator state change.
-			this.doc.prompt =
-				this._queuedPromptChange !== undefined
-					? this._queuedPromptChange
+		const intent = this._unreadDocPrompt();
+		if (intent === null) {
+			this._completedDocPromptOpen = null;
+			return;
+		}
+		const { requested } = intent;
+		if (requested !== null && isStandalonePrompt(requested)) {
+			// Restoring the document mirror preserves the queued Navigator generation.
+			this._mirrorDocPrompt(
+				this._queuedPromptChange !== null
+					? this._queuedPromptChange.requested
 					: this._pendingPromptChange === null
 						? this._lastPrompt
-						: this._pendingPromptChange.requested;
+						: this._pendingPromptChange.requested,
+			);
 			void this._applicationRouter.routePrompt(requested);
+			if (this._completedDocPromptOpen !== null && this._queuedPromptChange !== null) {
+				this._onDocPromptChange();
+			}
+			return;
+		}
+		if (this._directPromptCloses !== 0) {
+			// A later standalone action can replace the document value during the close.
+			this._queuedPromptChange = intent;
+			this._promptWatcherDeferred = true;
 			return;
 		}
 		if (this._pendingPromptChange !== null) {
-			this._queuedPromptChange =
-				requested === this._pendingPromptChange.requested ? undefined : requested;
+			this._queuedPromptChange = intent;
 			return;
 		}
-		if (requested === this._lastPrompt) return;
+		const completed = this._completedDocPromptOpen;
+		this._completedDocPromptOpen = null;
+		// Reserve the open now so a failed reuse check cannot move it behind later routes.
+		this._applyDocPromptRequest(intent, requested === completed?.requested ? completed : null);
+	}
 
-		const attempt = { requested };
+	private _applyDocPromptRequest(
+		attempt: DocPromptIntent,
+		previous: CompletedDocPromptOpen | null,
+	): void {
+		const { requested } = attempt;
+		this._handledPromptGeneration = this.doc.promptGeneration;
+		this._queuedPromptChange = null;
 		this._pendingPromptChange = attempt;
+		const closeBoundary = this._closedPromptGeneration;
+		let completed: CompletedDocPromptOpen | null = null;
 		const finish = (outcome: boolean | NavigatorOpenOutcome): void => {
 			if (this._pendingPromptChange !== attempt) return;
+			if (isStandalonePrompt(this.doc.prompt)) {
+				this._onDocPromptChange();
+			}
 			this._pendingPromptChange = null;
 			if (outcome === "focused-detached") {
 				this._lastPromptOwner = this._navigatorRuntime.attachedOwner;
 				this._lastPrompt = this._navigatorRuntime.attachedPaneId;
 			}
-			if (outcome !== true && outcome !== "attached" && this.doc.prompt === requested) {
-				this.doc.prompt = this._lastPrompt;
+			if (this._unreadDocPrompt() !== null) {
+				this._completedDocPromptOpen =
+					outcome === "reused-attached"
+						? previous
+						: outcome === "attached"
+							? completed
+							: null;
+				this._onDocPromptChange();
+			} else {
+				this._queuedPromptChange = null;
+				this._mirrorDocPrompt(this._lastPrompt);
 			}
-			const queued = this._queuedPromptChange;
-			this._queuedPromptChange = undefined;
-			if (queued !== undefined) this.doc.prompt = queued;
-			this._onDocPromptChange();
 		};
 
 		try {
 			const operation =
 				requested === null
-					? this._closeNavigatorMode()
-					: this._applicationRouter.routeNavigatorPrompt(requested);
+					? this._closeNavigatorMode("document")
+					: this._applicationRouter.routeNavigatorPrompt(
+							requested,
+							undefined,
+							undefined,
+							(route) => {
+								const owner = this._navigatorRuntime.attachedOwner;
+								if (owner?.identity === canonicalRouteIdentity(route)) {
+									completed = {
+										requested,
+										paneId: route.paneId,
+										owner,
+										closeBoundary,
+									};
+								}
+							},
+							previous === null
+								? undefined
+								: (route) =>
+										previous.closeBoundary === this._closedPromptGeneration &&
+										previous.owner === this._navigatorRuntime.attachedOwner &&
+										previous.paneId === this._navigatorRuntime.attachedPaneId &&
+										canonicalRouteIdentity(route) === previous.owner.identity,
+						);
 			void operation.then(
 				(outcome) => {
 					finish(outcome);
@@ -4110,19 +4213,45 @@ export class SongEditor
 		}
 	}
 
-	private async _closeNavigatorMode(): Promise<boolean> {
-		const closed = await this._navigatorRuntime.closeNavigator();
-		if (closed) {
-			this._lastPromptOwner = null;
-			this._lastPrompt = null;
-			this.doc.prompt = null;
-			// A pane that removed its own focused control (import swaps its
-			// DOM for a loading view) leaves focus on <body>, where global
-			// shortcuts such as Ctrl+O are not routed. Hand focus back.
-			const active = document.activeElement;
-			if (active === null || active === document.body) this.refocusStage();
+	private async _closeNavigatorMode(source: "direct" | "document" = "direct"): Promise<boolean> {
+		const closeGeneration = this.doc.promptGeneration;
+		if (source === "direct") this._directPromptCloses++;
+		try {
+			const closed = await this._navigatorRuntime.closeNavigator();
+			if (closed) {
+				if (source === "direct") {
+					this._completedDocPromptOpen = null;
+					this._closedPromptGeneration = Math.max(
+						this._closedPromptGeneration,
+						closeGeneration,
+					);
+					if (
+						this._queuedPromptChange !== null &&
+						this._queuedPromptChange.generation <= this._closedPromptGeneration
+					) {
+						this._queuedPromptChange = null;
+					}
+				}
+				this._publishAttachedPrompt(null, null);
+				// A pane that removed its own focused control (import swaps its
+				// DOM for a loading view) leaves focus on <body>, where global
+				// shortcuts such as Ctrl+O are not routed. Hand focus back.
+				const active = document.activeElement;
+				if (active === null || active === document.body) this.refocusStage();
+			}
+			return closed;
+		} finally {
+			if (source === "direct") {
+				this._directPromptCloses--;
+				if (this._directPromptCloses === 0 && this._promptWatcherDeferred) {
+					this._promptWatcherDeferred = false;
+					// The watcher can consume a standalone action without changing the queued generation.
+					if (!isStandalonePrompt(this._unreadDocPrompt()?.requested ?? null)) {
+						this._onDocPromptChange();
+					}
+				}
+			}
 		}
-		return closed;
 	}
 
 	private _openPrompt(promptName: string): void {
@@ -4155,7 +4284,7 @@ export class SongEditor
 		// Stage Escape kept Navigator precedence when neither surface had focus.
 		if (
 			!this._navigatorShell.container.hidden &&
-			(standalone !== null || this._promptManager.navigatorPrompt !== null)
+			(standalone !== null || this._navigatorRuntime.attachedOwner !== null)
 		) {
 			this.closePrompt(null);
 			return true;
@@ -4171,7 +4300,14 @@ export class SongEditor
 		});
 		if (host === null) return;
 		void this._navigatorRuntime
-			.detach((owner, _host, close, forceClose) => host.bind(owner, close, forceClose), host)
+			.detach(
+				(owner, _host, close, forceClose) => host.bind(owner, close, forceClose),
+				host,
+				(owner) => {
+					this._promptManager.releaseDetachedNavigatorFocus(owner.lifecycle.root.element);
+					this._reconcileUnattachedPane(owner);
+				},
+			)
 			.then((pane) => {
 				if (pane === null) host.closeEmpty();
 			})
@@ -4289,8 +4425,15 @@ export class SongEditor
 		// chooses Command Palette, Shortcuts, ignore, or prompt isolation.
 		if (routeGlobalSlashKey(event, this._keyboardHandler.handleKeyDown)) return;
 
-		// Prompt-only shortcuts: only route if a prompt is open.
-		if (!this.prompt) return;
+		// Prompt-only shortcuts must not fall through to stage bar edits.
+		const prompt = this.prompt;
+		if (prompt === null) return;
+		if (event.key === "Enter" || event.key === "Backspace") {
+			if (prompt.container.ownerDocument === document && this.promptShouldReceiveKeys()) {
+				prompt.whenKeyPressed?.(event);
+			}
+			return;
+		}
 		this._keyboardHandler.handleKeyDown(event);
 	}
 

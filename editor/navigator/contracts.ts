@@ -12,7 +12,9 @@ export interface PaneRoute {
 	readonly category?: string;
 }
 
-export type NavigatorOpenOutcome = "attached" | "focused-detached" | "denied";
+export type NavigatorOpenOutcome = "attached" | "reused-attached" | "focused-detached" | "denied";
+
+export type NavigatorOpenGuard = (route: PaneRoute) => "reused-attached" | "denied" | undefined;
 
 export interface DetachedFocusObservation {
 	readonly signal: AbortSignal;

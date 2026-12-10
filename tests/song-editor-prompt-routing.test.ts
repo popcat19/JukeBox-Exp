@@ -38,10 +38,11 @@ afterAll(async () => {
 });
 
 interface PromptWiring {
+	_publishAttachedPrompt(scope: string | null, owner: PaneOwner | null): void;
 	_lastPrompt: string | null;
 	_lastPromptOwner: PaneOwner | null;
 	_pendingPromptChange: { requested: string | null } | null;
-	_onDetachedPaneClosed(owner: PaneOwner): void;
+	_reconcileUnattachedPane(owner: PaneOwner): void;
 	_onDocPromptChange(): void;
 	_closeNavigatorMode(): Promise<boolean>;
 	_createCommandPalette(): InstanceType<typeof modules.CommandPalette>;
@@ -116,7 +117,7 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 	);
 	const runtime = new modules.NavigatorRuntime(shell, (route) =>
 		native.supports(route) ? native.create(route) : legacy.create(route),
-		(owner) => editor._onDetachedPaneClosed(owner),
+		(owner) => editor._reconcileUnattachedPane(owner),
 	);
 	const routes: string[] = [];
 	const openerEffects: string[] = [];
@@ -128,15 +129,24 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 				const result = modules.getNavigatorRouteAvailability(route.paneId, doc.getCurrentInstrumentObj());
 				return result.available ? undefined : result.error;
 			},
-			open: async (route, observation) => {
-				routes.push(route.paneId);
+			open: async (route, observation, guard) => {
+				if (guard === undefined) routes.push(route.paneId);
 				await beforeNavigatorOpen();
-				return runtime.open(route, observation);
+				return runtime.open(
+					route,
+					observation,
+					guard === undefined
+						? undefined
+						: (pendingRoute) => {
+								const decision = guard(pendingRoute);
+								if (decision === undefined) routes.push(pendingRoute.paneId);
+								return decision;
+							},
+				);
 			},
 			onAttachedOpen: (route) => {
 				openerEffects.push(`publish:${route.paneId}`);
-				editor._lastPromptOwner = runtime.attachedOwner;
-				editor._lastPrompt = doc.prompt = route.paneId;
+				editor._publishAttachedPrompt(route.paneId, runtime.attachedOwner);
 			},
 			focus: () => {
 				openerEffects.push("focus");
@@ -165,6 +175,12 @@ function setup(beforeNavigatorOpen: () => Promise<void> = async () => {}) {
 		_lastPrompt: null,
 		_lastPromptOwner: null,
 		_pendingPromptChange: null,
+		_queuedPromptChange: null,
+		_completedDocPromptOpen: null,
+		_handledPromptGeneration: 0,
+		_directPromptCloses: 0,
+		_closedPromptGeneration: 0,
+		_promptWatcherDeferred: false,
 		_promptContainer: promptContainer,
 		setCtrlHeld: () => {},
 		setShiftHeld: () => {},
@@ -232,6 +248,14 @@ function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}): 
 	const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
 	target.dispatchEvent(event);
 	return event;
+}
+
+function expectNoOpenerBarEdits(target: HTMLElement, doc: SongEditor["doc"]): void {
+	const bars = doc.song.barCount;
+	for (const [key, keyCode] of [["Enter", 13], ["Backspace", 8]] as const) {
+		const handled = press(target, key, { keyCode }).defaultPrevented;
+		expect({ handled, bars: doc.song.barCount }).toEqual({ handled: false, bars });
+	}
 }
 
 function escape(target: HTMLElement, isComposing = false): void {
@@ -334,16 +358,1081 @@ describe("SongEditor legacy Navigator close actions", () => {
 			Object.defineProperty(popup, "closed", { value: true });
 		};
 		await fixture.router.routePrompt(scope, context);
-		const originalOpen = window.open;
-		window.open = (() => popup) as unknown as typeof window.open;
-		try {
-			fixture.editor.popoutCurrentPrompt();
-		} finally {
-			window.open = originalOpen;
-		}
+		detachInto(fixture.editor, popup);
 		await flushPromptChanges(fixture.doc);
 		return popup;
 	}
+
+	function detachInto(editor: SongEditor, popup: Window | null): void {
+		const originalOpen = window.open;
+		window.open = (() => popup) as unknown as typeof window.open;
+		try {
+			editor.popoutCurrentPrompt();
+		} finally {
+			window.open = originalOpen;
+		}
+	}
+
+	test("Scale and Tempo help use independent legacy owners while repeated Scale reuses its detached owner", async () => {
+		const fixture = setup();
+		const { doc, editor, manager, runtime, shell, dispose } = fixture;
+		const scale = { paneId: "tipPromptScope", context: { tipName: "scale", sourceScope: "scale" } };
+		try {
+			const popup = await popOut(fixture, "scale");
+			const detachedPrompt = manager.navigatorPrompt!;
+			const detachedRoot = detachedPrompt.container;
+			const cleanup = spyOn(detachedPrompt, "cleanUp");
+			const popupFocus = spyOn(popup, "focus");
+			editor.openPrompt("tempo");
+			await flushPromptChanges(doc);
+			const attachedPrompt = manager.navigatorPrompt!;
+			const attachedRoot = attachedPrompt.container;
+			const attachedCleanup = spyOn(attachedPrompt, "cleanUp");
+			expect(attachedRoot === detachedRoot).toBeFalse();
+			expect(detachedRoot.ownerDocument === popup.document).toBeTrue();
+			expect(popup.document.querySelector("[data-navigator-scope]") === detachedRoot).toBeTrue();
+			expect(shell.container.contains(attachedRoot)).toBeTrue();
+			expect(detachedRoot.querySelector(".prompt-tip-source")?.textContent).toBe("Help source: Scale");
+			expect(attachedRoot.querySelector(".prompt-tip-source")?.textContent).toBe("Help source: Song Tempo");
+			editor.openPrompt("tempo");
+			await flushPromptChanges(doc);
+			expect(manager.navigatorPrompt === attachedPrompt).toBeTrue();
+			editor.openPrompt("scale");
+			await flushPromptChanges(doc);
+			expect(popupFocus).toHaveBeenCalledTimes(1);
+			expect(document.activeElement === attachedRoot).toBeTrue();
+			detachedRoot.dispatchEvent(new popup.MouseEvent("mousedown", { bubbles: true }));
+			expect(editor.prompt === attachedPrompt).toBeTrue();
+			const detached = runtime.findDetached(scale)!;
+			escape(attachedRoot);
+			await flushPromptChanges(doc);
+			expect(attachedCleanup).toHaveBeenCalledTimes(1);
+			expect(attachedRoot.isConnected).toBeFalse();
+			expect(cleanup).not.toHaveBeenCalled();
+			expect(detachedRoot.isConnected).toBeTrue();
+			expect(popup.closed).toBeFalse();
+			expect(doc.prompt).toBeNull();
+			const outside = document.createElement("a");
+			outside.href = "#outside";
+			document.body.append(outside);
+			try {
+				outside.focus();
+				expectNoOpenerBarEdits(outside, doc);
+				expect(editor.prompt).toBeNull();
+				manager.close(null);
+				expect(runtime.findDetached(scale) === detached).toBeTrue();
+				manager.close(detachedPrompt);
+				expect(await detached.close()).toBeTrue();
+				expect(await detached.close()).toBeTrue();
+				expect(popup.closed).toBeTrue();
+				expect(runtime.findDetached(scale)).toBeNull();
+				expect(cleanup).toHaveBeenCalledTimes(1);
+				expect(document.activeElement === outside).toBeTrue();
+			} finally {
+				outside.remove();
+			}
+		} finally {
+			await runtime.findDetached(scale)?.close();
+			await dispose();
+		}
+	});
+
+	test("stage Escape closes attached native Add Samples without closing detached Beats per Bar", async () => {
+		const fixture = setup();
+		const { doc, mainLayer, manager, router, runtime, shell, dispose } = fixture;
+		try {
+			const popup = await popOut(fixture, beatsRoute.paneId);
+			const detached = runtime.findDetached(beatsRoute)!;
+			const detachedRoot = popup.document.querySelector("[data-navigator-scope]");
+			await router.routePrompt("addExternal");
+			const attachedRoot = runtime.attachedOwner!.lifecycle.root.element;
+			expect(manager.standalonePrompt).toBeNull();
+			expect(manager.attachedNavigatorPrompt).toBeNull();
+			expect(shell.container.contains(attachedRoot)).toBeTrue();
+			mainLayer.focus();
+			expect(document.activeElement === mainLayer).toBeTrue();
+			expect(press(mainLayer, "Escape", { keyCode: 27 }).defaultPrevented).toBeTrue();
+			await flushPromptChanges(doc);
+			expect(runtime.attachedOwner).toBeNull();
+			expect(attachedRoot.isConnected).toBeFalse();
+			expect(runtime.findDetached(beatsRoute) === detached).toBeTrue();
+			expect(detachedRoot?.isConnected).toBeTrue();
+			expect(popup.closed).toBeFalse();
+			expect(doc.prompt).toBeNull();
+		} finally {
+			await runtime.findDetached(beatsRoute)?.close();
+			await dispose();
+		}
+	});
+
+	test("detaching before the first opener pointer move releases prompt shortcut dispatch", async () => {
+		const fixture = setup();
+		const { doc, editor, mainLayer, router, runtime, dispose } = fixture;
+		const popup = new Window();
+		popup.close = () => {};
+		try {
+			await router.routePrompt(beatsRoute.paneId);
+			const root = runtime.attachedOwner!.lifecycle.root.element;
+			expect(editor.prompt?.container === root).toBeTrue();
+			(document.activeElement as HTMLElement).blur();
+			expect(document.activeElement === document.body).toBeTrue();
+			const refocus = spyOn(editor, "refocusStage");
+			detachInto(editor, popup);
+			await Promise.resolve();
+			const promptAtTransfer = editor.prompt;
+			movePointerToStage(mainLayer);
+			expectNoOpenerBarEdits(document.body, doc);
+			expect(promptAtTransfer).toBeNull();
+			expect(editor.prompt).toBeNull();
+			expect(refocus).not.toHaveBeenCalled();
+			expect(document.activeElement === document.body).toBeTrue();
+			expect(root.ownerDocument === popup.document).toBeTrue();
+			escape(root);
+			await flushPromptChanges(doc);
+			expect(runtime.findDetached(beatsRoute)).toBeNull();
+		} finally {
+			await runtime.findDetached(beatsRoute)?.close();
+			await dispose();
+		}
+	});
+
+	test("committed Navigator detach keeps a separately opened standalone popup as focus fallback", async () => {
+		const fixture = setup();
+		const { doc, editor, manager, router, runtime, songTitleInputBox, dispose } = fixture;
+		const standaloneWindow = new Window();
+		const navigatorWindow = new Window();
+		standaloneWindow.close = () => {
+			Object.defineProperty(standaloneWindow, "closed", { value: true });
+			standaloneWindow.document.body.replaceChildren();
+		};
+		navigatorWindow.close = () => {};
+		try {
+			manager.open("sampleLoadingStatus");
+			const standalone = manager.standalonePrompt!;
+			const popout = (manager as unknown as {
+				_popout: import("../editor/core/prompt-popout").PromptPopout;
+			})._popout;
+			const open = window.open;
+			window.open = (() => standaloneWindow) as unknown as typeof window.open;
+			try {
+				popout.open(standalone);
+			} finally {
+				window.open = open;
+			}
+			await router.routePrompt(beatsRoute.paneId);
+			songTitleInputBox.focus();
+			detachInto(editor, navigatorWindow);
+			await flushPromptChanges(doc);
+			expect(editor.prompt === standalone).toBeTrue();
+			expect(standalone.container.ownerDocument === standaloneWindow.document).toBeTrue();
+			expect(manager.attachedNavigatorPrompt).toBeNull();
+			expect(document.activeElement === songTitleInputBox).toBeTrue();
+			songTitleInputBox.blur();
+			expectNoOpenerBarEdits(document.body, doc);
+			expect(standalone.container.isConnected).toBeTrue();
+			escape(standalone.container);
+			expect(manager.standalonePrompt).toBeNull();
+			expect(standaloneWindow.closed).toBeTrue();
+			expect(standalone.container.isConnected).toBeFalse();
+			expect(runtime.findDetached(beatsRoute)).not.toBeNull();
+			expect(document.activeElement === document.body).toBeTrue();
+		} finally {
+			await runtime.findDetached(beatsRoute)?.close();
+			await dispose();
+		}
+	});
+
+	test("same-scope document request focuses the freshly detached popup without publishing an attached route", async () => {
+		const fixture = setup();
+		const { doc, editor, runtime, routes, openerEffects, dispose } = fixture;
+		try {
+			const refocus = spyOn(editor, "refocusStage");
+			const popup = await popOut(fixture, beatsRoute.paneId);
+			const popupFocus = spyOn(popup, "focus");
+			const detached = runtime.findDetached(beatsRoute)!;
+			const root = popup.document.querySelector<HTMLElement>("[data-navigator-scope]")!;
+			const discard = spyOn(fixture.manager.navigatorPrompt!, "discard");
+			expect(doc.prompt).toBeNull();
+			expect(editor._lastPrompt).toBeNull();
+			doc.openPrompt(beatsRoute.paneId);
+			await flushPromptChanges(doc);
+			expect(routes).toEqual([beatsRoute.paneId, beatsRoute.paneId]);
+			expect(popupFocus).toHaveBeenCalledTimes(1);
+			expect(runtime.findDetached(beatsRoute) === detached).toBeTrue();
+			expect(popup.document.querySelector("[data-navigator-scope]") === root).toBeTrue();
+			expect(popup.closed).toBeFalse();
+			expect(runtime.attachedOwner).toBeNull();
+			expect(doc.prompt).toBeNull();
+			expect(editor._lastPromptOwner).toBeNull();
+			expect(openerEffects).toEqual([`publish:${beatsRoute.paneId}`, "focus"]);
+			expect(refocus).not.toHaveBeenCalled();
+			expect(discard).not.toHaveBeenCalled();
+			escape(root);
+			await flushPromptChanges(doc);
+			expect(discard).toHaveBeenCalledTimes(1);
+			expect(popup.closed).toBeTrue();
+		} finally {
+			await runtime.findDetached(beatsRoute)?.close();
+			await dispose();
+		}
+	});
+
+	for (const state of ["unconsumed", "pending", "queued route", "queued null"] as const) {
+		test(`successful detach preserves ${state} document intent`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => blocked ? gate.promise : Promise.resolve());
+			const { doc, editor, router, runtime, routes, dispose } = fixture;
+			const next = "keyboardShortcuts";
+			const popup = new Window();
+			popup.close = () => {};
+			try {
+				await router.routePrompt(beatsRoute.paneId);
+				await flushPromptChanges(doc);
+				blocked = true;
+				doc.openPrompt(next);
+				if (state !== "unconsumed") doc.notifier.notifyWatchers();
+				if (state === "queued route" || state === "queued null") {
+					doc.prompt = state === "queued route" ? beatsRoute.paneId : null;
+					doc.notifier.notifyWatchers();
+				}
+				const requested = doc.prompt;
+				detachInto(editor, popup);
+				await Promise.resolve();
+				expect(runtime.findDetached(beatsRoute)).not.toBeNull();
+				expect(editor._lastPromptOwner).toBeNull();
+				expect(editor._lastPrompt).toBeNull();
+				expect(doc.prompt).toBe(requested);
+				const popupFocus = spyOn(popup, "focus");
+				gate.resolve();
+				await flushPromptChanges(doc);
+				expect(runtime.attachedPaneId).toBe(state === "queued null" ? null : next);
+				expect(doc.prompt).toBe(runtime.attachedPaneId);
+				expect(routes).toEqual([
+					beatsRoute.paneId,
+					next,
+					...(state === "queued route" ? [beatsRoute.paneId] : []),
+				]);
+				expect(popupFocus).toHaveBeenCalledTimes(state === "queued route" ? 1 : 0);
+			} finally {
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const queued of ["addExternal", null, undefined]) {
+		test(`fresh same-scope write after detach outranks pre-transfer queued intent: ${queued}`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => blocked ? gate.promise : Promise.resolve());
+			const { doc, editor, router, runtime, routes, dispose } = fixture;
+			const older = "keyboardShortcuts";
+			const popup = new Window();
+			popup.close = () => {};
+			try {
+				doc.notifier.flushGate = () => false;
+				await router.routePrompt(beatsRoute.paneId);
+				blocked = true;
+				doc.openPrompt(older);
+				doc.notifier.notifyWatchers();
+				if (queued !== undefined) {
+					doc.prompt = queued;
+					doc.notifier.notifyWatchers();
+				}
+				detachInto(editor, popup);
+				await Promise.resolve();
+				const detached = runtime.findDetached(beatsRoute)!;
+				const root = popup.document.querySelector("[data-navigator-scope]");
+				const focus = spyOn(popup, "focus");
+				const observed = spyOn(editor, "_onDocPromptChange");
+				doc.openPrompt(beatsRoute.paneId);
+				expect(observed).not.toHaveBeenCalled();
+				gate.resolve();
+				await new Promise<void>((resolve) => setTimeout(resolve, 5));
+				expect(routes).toEqual([beatsRoute.paneId, older, beatsRoute.paneId]);
+				expect(focus).toHaveBeenCalledTimes(1);
+				expect(runtime.findDetached(beatsRoute) === detached).toBeTrue();
+				expect(popup.document.querySelector("[data-navigator-scope]") === root).toBeTrue();
+				expect(runtime.attachedPaneId).toBe(older);
+				expect(doc.prompt).toBe(older);
+				expect(editor._lastPromptOwner === runtime.attachedOwner).toBeTrue();
+			} finally {
+				doc.notifier.flushGate = () => true;
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const [queued, observed, global] of [
+		[undefined, false],
+		[undefined, true],
+		["addExternal", false],
+		["addExternal", true],
+		[null, false],
+		[null, true],
+		["addExternal", true, true],
+	] as const) {
+		test(`generic Help follow-up survives Tempo publishing the same pane ID: queued ${queued}, observed ${observed}${global ? ", then global" : ""}`, async () => {
+			const gate = Promise.withResolvers<void>();
+			let blocked = false;
+			const fixture = setup(() => blocked ? gate.promise : Promise.resolve());
+			const { doc, editor, runtime, routes, openerEffects, dispose } = fixture;
+			const generic = { paneId: "tipPromptScope" };
+			const popup = new Window();
+			popup.close = () => {};
+			try {
+				doc.notifier.flushGate = () => false;
+				await fixture.router.routePrompt(generic.paneId);
+				blocked = true;
+				doc.openPrompt("tempo");
+				doc.notifier.notifyWatchers();
+				if (queued !== undefined) {
+					doc.prompt = queued;
+					doc.notifier.notifyWatchers();
+				}
+				detachInto(editor, popup);
+				await Promise.resolve();
+				const detached = runtime.findDetached(generic)!;
+				const detachedRoot = popup.document.querySelector("[data-navigator-scope]")!;
+				const focus = spyOn(popup, "focus");
+				const watcher = spyOn(editor, "_onDocPromptChange");
+				doc.openPrompt(generic.paneId);
+				if (observed) doc.notifier.notifyWatchers();
+				expect(watcher).toHaveBeenCalledTimes(observed ? 1 : 0);
+				if (global) doc.openPrompt("sampleLoadingStatus");
+				gate.resolve();
+				await new Promise<void>((resolve) => setTimeout(resolve, 5));
+				const attached = runtime.attachedOwner!;
+				expect(attached.identity).not.toBe(detached.identity);
+				expect(
+					attached.lifecycle.root.element.querySelector(".prompt-tip-source")?.textContent,
+				).toBe("Help source: Song Tempo");
+				expect(fixture.manager.standalonePrompt?.name ?? null).toBe(
+					global ? "sampleLoadingStatus" : null,
+				);
+				expect(detachedRoot.ownerDocument === popup.document).toBeTrue();
+				expect(runtime.findDetached(generic) === detached).toBeTrue();
+				expect(runtime.attachedPaneId).toBe(generic.paneId);
+				expect(doc.prompt).toBe(generic.paneId);
+				expect(editor._lastPromptOwner === attached).toBeTrue();
+				doc.notifier.changed();
+				doc.notifier.flushGate = () => true;
+				const generation = doc.notifier.generation;
+				await flushPromptChanges(doc);
+				expect(doc.notifier.generation).toBe(generation);
+				expect(routes).toEqual([generic.paneId, generic.paneId, generic.paneId]);
+				expect(focus).toHaveBeenCalledTimes(1);
+				expect(openerEffects).toEqual([
+					`publish:${generic.paneId}`, "focus", `publish:${generic.paneId}`, "focus",
+				]);
+			} finally {
+				doc.notifier.flushGate = () => true;
+				gate.resolve();
+				await flushPromptChanges(doc);
+				await runtime.findDetached(generic)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const directRoutes of [["tempo"], ["tempo", "scale"], ["tempo", "keyboardShortcuts"]]) {
+		for (const superseded of [false, true]) {
+			test(`direct ${directRoutes.join(", ")} publication preserves unread Help intent, superseded: ${superseded}`, async () => {
+				const fixture = setup();
+				const { doc, editor, runtime, router, routes, openerEffects, dispose } = fixture;
+				const generic = { paneId: "tipPromptScope" };
+				const lastDirectRoute = directRoutes.at(-1)!;
+				const attachedScope = lastDirectRoute === "keyboardShortcuts" ? lastDirectRoute : generic.paneId;
+				try {
+					const popup = await popOut(fixture, generic.paneId);
+					const detached = runtime.findDetached(generic)!;
+					const root = popup.document.querySelector("[data-navigator-scope]");
+					const focus = spyOn(popup, "focus");
+					const watcher = spyOn(editor, "_onDocPromptChange");
+					doc.notifier.flushGate = () => false;
+					expect(doc.prompt).toBeNull();
+					if (directRoutes.length === 1) {
+						editor.openPrompt(directRoutes[0]);
+						doc.openPrompt(generic.paneId);
+						await new Promise<void>((resolve) => setTimeout(resolve, 5));
+					} else {
+						const publications = directRoutes.map((scope) => router.routePrompt(scope));
+						doc.openPrompt(generic.paneId);
+						await Promise.all(publications);
+					}
+					const attached = runtime.attachedOwner;
+					expect(attached?.identity).not.toBe(detached.identity);
+					expect(runtime.attachedPaneId).toBe(attachedScope);
+					expect(doc.prompt).toBe(generic.paneId);
+					expect(watcher).not.toHaveBeenCalled();
+					if (superseded) doc.openPrompt("sampleLoadingStatus");
+					doc.notifier.flushGate = () => true;
+					await flushPromptChanges(doc);
+					const expectedDirectScopes = directRoutes.map((scope) =>
+						scope === "keyboardShortcuts" ? scope : generic.paneId,
+					);
+					expect(routes).toEqual([
+						generic.paneId, ...expectedDirectScopes, ...(superseded ? [] : [generic.paneId]),
+					]);
+					expect(focus).toHaveBeenCalledTimes(superseded ? 0 : 1);
+					expect(runtime.findDetached(generic) === detached).toBeTrue();
+					expect(popup.document.querySelector("[data-navigator-scope]") === root).toBeTrue();
+					expect(runtime.attachedOwner === attached).toBeTrue();
+					expect(doc.prompt).toBe(attachedScope);
+					expect(fixture.manager.standalonePrompt?.name ?? null).toBe(
+						superseded ? "sampleLoadingStatus" : null,
+					);
+					expect(openerEffects).toEqual(
+						[generic.paneId, ...expectedDirectScopes].flatMap((scope) => [`publish:${scope}`, "focus"]),
+					);
+					doc.notifier.changed();
+					const generation = doc.notifier.generation;
+					await flushPromptChanges(doc);
+					expect(doc.notifier.generation).toBe(generation);
+					expect(focus).toHaveBeenCalledTimes(superseded ? 0 : 1);
+				} finally {
+					doc.notifier.flushGate = () => true;
+					await flushPromptChanges(doc);
+					await runtime.findDetached(generic)?.close();
+					await dispose();
+				}
+			});
+		}
+	}
+
+	test("pending Keyboard Shortcuts satisfies the latest document intent after a Help write", async () => {
+		const gate = Promise.withResolvers<void>();
+		const { doc, routes, runtime, openerEffects, dispose } = setup(() => gate.promise);
+		try {
+			doc.prompt = "keyboardShortcuts";
+			doc.notifier.notifyWatchers();
+			expect(routes).toEqual(["keyboardShortcuts"]);
+			expect(runtime.attachedOwner).toBeNull();
+			doc.prompt = "tipPromptScope";
+			doc.notifier.notifyWatchers();
+			doc.prompt = "keyboardShortcuts";
+			doc.notifier.notifyWatchers();
+			gate.resolve();
+			await flushPromptChanges(doc);
+			expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+			expect(doc.prompt).toBe("keyboardShortcuts");
+			expect(routes).toEqual(["keyboardShortcuts"]);
+			expect(openerEffects).toEqual(["publish:keyboardShortcuts", "focus"]);
+		} finally {
+			gate.resolve();
+			await flushPromptChanges(doc);
+			await dispose();
+		}
+	});
+
+	for (const [first, latest] of [["import", "export"], ["export", "import"]] as const) {
+		test(`pending document ${first} routes ${latest} through the same owner`, async () => {
+			const firstOpen = Promise.withResolvers<void>();
+			const latestOpen = Promise.withResolvers<void>();
+			let opening = 0;
+			const { doc, routes, runtime, openerEffects, dispose } = setup(
+				() => ++opening === 1 ? firstOpen.promise : latestOpen.promise,
+			);
+			try {
+				doc.notifier.flushGate = () => false;
+				doc.prompt = first;
+				doc.notifier.notifyWatchers();
+				doc.prompt = latest;
+				doc.notifier.notifyWatchers();
+				firstOpen.resolve();
+				await flushPromptChanges(doc);
+				const owner = runtime.attachedOwner!;
+				const root = owner.lifecycle.root;
+				expect(runtime.attachedPaneId).toBe(first);
+				expect(routes).toEqual([first, latest]);
+				expect(openerEffects).toEqual([`publish:${first}`, "focus"]);
+				latestOpen.resolve();
+				await flushPromptChanges(doc);
+				expect(runtime.attachedOwner === owner).toBeTrue();
+				expect(runtime.attachedOwner?.lifecycle.root === root).toBeTrue();
+				expect(runtime.attachedPaneId).toBe(latest);
+				expect(doc.prompt).toBe(latest);
+				expect(openerEffects).toEqual([`publish:${first}`, "focus", `publish:${latest}`, "focus"]);
+			} finally {
+				firstOpen.resolve();
+				latestOpen.resolve();
+				await flushPromptChanges(doc);
+				doc.notifier.flushGate = () => true;
+				await dispose();
+			}
+		});
+	}
+
+	for (const secondDecision of [null, "keep-open", "close", "replaced owner"] as const) {
+		test(`pending document open settles while direct close waits with second action ${secondDecision}`, async () => {
+			const { doc, editor, router, routes, runtime, shell, openerEffects, dispose } = setup();
+			const leave = Promise.withResolvers<"allow">();
+			const firstClose = Promise.withResolvers<"keep-open">();
+			const secondClose = Promise.withResolvers<"keep-open" | "close">();
+			try {
+				await router.routePrompt("beatsPerBar");
+				const requestLeave = spyOn(runtime.attachedOwner!.lifecycle, "requestLeave").mockReturnValueOnce(leave.promise);
+				const attach = shell.attach.bind(shell);
+				let closeRequests = 0;
+				let originalOwner: PaneOwner | null = null;
+				spyOn(shell, "attach").mockImplementation((root) => {
+					const owner = runtime.attachedOwner!;
+					if (runtime.attachedPaneId === "keyboardShortcuts" && originalOwner === null) {
+						originalOwner = owner;
+						const close = spyOn(owner.lifecycle, "requestClose");
+						close.mockImplementationOnce(() => {
+							closeRequests++;
+							return firstClose.promise;
+						});
+						if (secondDecision === "keep-open" || secondDecision === "close") {
+							close.mockReturnValueOnce(secondClose.promise);
+						}
+					} else if (runtime.attachedPaneId === "keyboardShortcuts" && secondDecision === "replaced owner") {
+						spyOn(owner.lifecycle, "requestClose").mockReturnValueOnce("keep-open");
+					}
+					attach(root);
+				});
+				doc.notifier.flushGate = () => false;
+				doc.prompt = "keyboardShortcuts";
+				doc.notifier.notifyWatchers();
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(requestLeave).toHaveBeenCalledTimes(1);
+				const closing = editor._closeNavigatorMode();
+				const replacement = secondDecision === "replaced owner"
+					? Promise.all([router.routePrompt("beatsPerBar"), router.routePrompt("keyboardShortcuts")])
+					: null;
+				if (replacement !== null) await Promise.resolve();
+				const closingAgain = secondDecision === null ? null : editor._closeNavigatorMode();
+				doc.prompt = "tipPromptScope";
+				doc.notifier.notifyWatchers();
+				doc.prompt = "keyboardShortcuts";
+				doc.notifier.notifyWatchers();
+				leave.resolve("allow");
+				await flushPromptChanges(doc);
+				const owner = runtime.attachedOwner!;
+				expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+				expect(closeRequests).toBe(1);
+				expect(routes).toEqual(["beatsPerBar", "keyboardShortcuts", ...(replacement ? ["beatsPerBar", "keyboardShortcuts"] : [])]);
+				expect(openerEffects).toEqual(["publish:beatsPerBar", "focus", "publish:keyboardShortcuts", "focus"]);
+				firstClose.resolve("keep-open");
+				expect(await closing).toBeFalse();
+				if (replacement !== null) {
+					expect(await replacement).toEqual([true, true]);
+					expect(runtime.attachedOwner === owner).toBeFalse();
+				}
+				secondClose.resolve(secondDecision === "close" ? "close" : "keep-open");
+				if (closingAgain !== null) expect(await closingAgain).toBe(secondDecision === "close");
+				await flushPromptChanges(doc);
+				expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+				expect(doc.prompt).toBe("keyboardShortcuts");
+				expect(runtime.attachedOwner === owner).toBe(secondDecision === null || secondDecision === "keep-open");
+				const expected = ["beatsPerBar", "keyboardShortcuts", ...(replacement ? ["beatsPerBar", "keyboardShortcuts"] : []),
+					...(secondDecision === "close" || replacement ? ["keyboardShortcuts"] : [])];
+				expect(routes).toEqual(expected);
+				expect(openerEffects).toEqual(expected.flatMap((scope) => [`publish:${scope}`, "focus"]));
+			} finally {
+				leave.resolve("allow");
+				firstClose.resolve("keep-open");
+				secondClose.resolve("close");
+				await flushPromptChanges(doc);
+				doc.notifier.flushGate = () => true;
+				await dispose();
+			}
+		});
+	}
+
+	for (const replacementDecision of ["allow", "deny"] as const) {
+		for (const vetoClose of [true, false]) {
+			test(`latest Keyboard Shortcuts follows queued replacement ${replacementDecision} with veto ${vetoClose}`, async () => {
+				const { doc, editor, router, routes, runtime, shell, openerEffects, dispose } = setup();
+				const originalLeave = Promise.withResolvers<"allow">();
+				const originalLeaveStarted = Promise.withResolvers<void>();
+				const close = Promise.withResolvers<"keep-open">();
+				const closeStarted = Promise.withResolvers<void>();
+				const replacementLeave = Promise.withResolvers<"allow" | "deny">();
+				const replacementLeaveStarted = Promise.withResolvers<void>();
+				try {
+					await router.routePrompt("beatsPerBar");
+					spyOn(runtime.attachedOwner!.lifecycle, "requestLeave").mockImplementationOnce(() => {
+						originalLeaveStarted.resolve();
+						return originalLeave.promise;
+					});
+					const attach = shell.attach.bind(shell);
+					let firstShortcutsOwner: PaneOwner | null = null;
+					const replacementOwners: PaneOwner[] = [];
+					spyOn(shell, "attach").mockImplementation((root) => {
+						const owner = runtime.attachedOwner!;
+						if (runtime.attachedPaneId === "keyboardShortcuts" && firstShortcutsOwner === null) {
+							firstShortcutsOwner = owner;
+							spyOn(owner.lifecycle, "requestClose").mockImplementationOnce(() => {
+								closeStarted.resolve();
+								return close.promise;
+							});
+							spyOn(owner.lifecycle, "requestLeave").mockImplementationOnce(() => {
+								replacementLeaveStarted.resolve();
+								return replacementLeave.promise;
+							});
+						} else if (runtime.attachedPaneId === "beatsPerBar") {
+							replacementOwners.push(owner);
+						}
+						attach(root);
+					});
+					doc.notifier.flushGate = () => false;
+					doc.prompt = "keyboardShortcuts";
+					doc.notifier.notifyWatchers();
+					await originalLeaveStarted.promise;
+					const closing = vetoClose ? editor._closeNavigatorMode() : null;
+					const replacement = router.routePrompt("beatsPerBar");
+					doc.prompt = "tipPromptScope";
+					doc.notifier.notifyWatchers();
+					doc.prompt = "keyboardShortcuts";
+					doc.notifier.notifyWatchers();
+					originalLeave.resolve("allow");
+					if (closing !== null) {
+						await closeStarted.promise;
+						close.resolve("keep-open");
+						expect(await closing).toBeFalse();
+					}
+					await replacementLeaveStarted.promise;
+					const firstOwner = runtime.attachedOwner!;
+					const firstRoot = firstOwner.lifecycle.root;
+					expect(firstOwner === firstShortcutsOwner).toBeTrue();
+					expect(routes).toEqual(["beatsPerBar", "keyboardShortcuts", "beatsPerBar"]);
+					replacementLeave.resolve(replacementDecision);
+					const replaced = replacementDecision === "allow";
+					expect(await replacement).toBe(replaced);
+					await flushPromptChanges(doc);
+					const finalOwner = runtime.attachedOwner!;
+					const finalRoot = finalOwner.lifecycle.root;
+					expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+					expect(doc.prompt).toBe("keyboardShortcuts");
+					expect(finalOwner === firstOwner).toBe(!replaced);
+					expect(finalRoot === firstRoot).toBe(!replaced);
+					expect(replacementOwners.length).toBe(replaced ? 1 : 0);
+					for (const replacementOwner of replacementOwners) {
+						const replacementRoot = replacementOwner.lifecycle.root;
+						expect(replacementOwner === firstOwner).toBeFalse();
+						expect(replacementOwner === finalOwner).toBeFalse();
+						expect(replacementRoot === firstRoot || replacementRoot === finalRoot).toBeFalse();
+						expect(shell.container.contains(replacementRoot.element)).toBeFalse();
+					}
+					expect(shell.container.contains(finalRoot.element)).toBeTrue();
+					expect(shell.container.contains(firstRoot.element)).toBe(!replaced);
+					expect(finalRoot.element.contains(document.activeElement)).toBeTrue();
+					expect(routes).toEqual([
+						"beatsPerBar", "keyboardShortcuts", "beatsPerBar", ...(replaced ? ["keyboardShortcuts"] : []),
+					]);
+					expect(openerEffects).toEqual([
+						"publish:beatsPerBar", "focus", "publish:keyboardShortcuts", "focus",
+						...(replaced ? ["publish:beatsPerBar", "focus", "publish:keyboardShortcuts", "focus"] : []),
+					]);
+				} finally {
+					originalLeave.resolve("allow");
+					close.resolve("keep-open");
+					replacementLeave.resolve("deny");
+					await flushPromptChanges(doc);
+					doc.notifier.flushGate = () => true;
+					await dispose();
+				}
+			}, 2000);
+		}
+	}
+
+	for (const followUp of ["keyboardShortcuts", null, "export"] as const) {
+		test(`document follow-up ${followUp} commits before a later direct Help open`, async () => {
+			const { doc, editor, router, routes, runtime, shell, openerEffects, dispose } = setup();
+			const firstScope = followUp === "export" ? "import" : "keyboardShortcuts";
+			const firstLeave = Promise.withResolvers<"allow">();
+			const firstLeaveStarted = Promise.withResolvers<void>();
+			const replacementLeave = Promise.withResolvers<"allow">();
+			const replacementLeaveStarted = Promise.withResolvers<void>();
+			const followUpSubmitted = Promise.withResolvers<void>();
+			try {
+				await router.routePrompt("beatsPerBar");
+				spyOn(runtime.attachedOwner!.lifecycle, "requestLeave").mockImplementationOnce(() => {
+					firstLeaveStarted.resolve();
+					return firstLeave.promise;
+				});
+				const attach = shell.attach.bind(shell);
+				const committedRoots: HTMLElement[] = [];
+				const mountedScopes: (string | null)[] = [];
+				spyOn(shell, "attach").mockImplementation((root) => {
+					if (committedRoots.length === 0) {
+						spyOn(runtime.attachedOwner!.lifecycle, "requestLeave").mockImplementationOnce(() => {
+							replacementLeaveStarted.resolve();
+							return replacementLeave.promise;
+						});
+					}
+					committedRoots.push(root.element);
+					mountedScopes.push(runtime.attachedPaneId);
+					attach(root);
+				});
+				const publish = editor._publishAttachedPrompt.bind(editor);
+				spyOn(editor, "_publishAttachedPrompt").mockImplementation((scope, owner) => {
+					if (scope === null) openerEffects.push("publish:null");
+					publish(scope, owner);
+				});
+				doc.notifier.flushGate = () => false;
+				doc.prompt = firstScope;
+				doc.notifier.notifyWatchers();
+				await firstLeaveStarted.promise;
+				const replacement = router.routePrompt("beatsPerBar");
+				doc.prompt = followUp === firstScope ? "tipPromptScope" : followUp;
+				doc.notifier.notifyWatchers();
+				if (followUp === firstScope) {
+					doc.prompt = followUp;
+					doc.notifier.notifyWatchers();
+				}
+				const reconcile = editor._onDocPromptChange.bind(editor);
+				spyOn(editor, "_onDocPromptChange").mockImplementationOnce(() => {
+					reconcile();
+					followUpSubmitted.resolve();
+				});
+				firstLeave.resolve("allow");
+				await Promise.all([replacementLeaveStarted.promise, followUpSubmitted.promise]);
+				const help = router.routePrompt("tipPromptScope");
+				replacementLeave.resolve("allow");
+				expect(await Promise.all([replacement, help])).toEqual([true, true]);
+				await flushPromptChanges(doc);
+				const expectedRoutes = [
+					"beatsPerBar",
+					firstScope,
+					"beatsPerBar",
+					...(followUp === null ? [] : [followUp]),
+					"tipPromptScope",
+				];
+				expect(runtime.attachedPaneId).toBe("tipPromptScope");
+				expect(doc.prompt).toBe("tipPromptScope");
+				const finalRoot = runtime.attachedOwner!.lifecycle.root.element;
+				expect(finalRoot === committedRoots.at(-1)).toBeTrue();
+				expect(finalRoot.contains(document.activeElement)).toBeTrue();
+				expect(mountedScopes).toEqual(expectedRoutes.slice(1));
+				expect(routes).toEqual(
+					followUp === firstScope
+						? [...expectedRoutes.slice(0, 3), "tipPromptScope", followUp]
+						: expectedRoutes,
+				);
+				expect(openerEffects).toEqual([
+					...expectedRoutes.slice(0, 3).flatMap((scope) => [`publish:${scope}`, "focus"]),
+					...(followUp === null ? ["publish:null"] : [`publish:${followUp}`, "focus"]),
+					"publish:tipPromptScope",
+					"focus",
+				]);
+			} finally {
+				firstLeave.resolve("allow");
+				replacementLeave.resolve("allow");
+				await flushPromptChanges(doc);
+				doc.notifier.flushGate = () => true;
+				await dispose();
+			}
+		}, 2000);
+	}
+
+	test("a direct close preserves an explicit same-route document request after its boundary", async () => {
+		const { doc, editor, router, routes, runtime, openerEffects, dispose } = setup();
+		const leave = Promise.withResolvers<"allow">();
+		try {
+			await router.routePrompt("beatsPerBar");
+			const requestLeave = spyOn(runtime.attachedOwner!.lifecycle, "requestLeave")
+				.mockReturnValueOnce(leave.promise);
+			doc.prompt = "keyboardShortcuts";
+			doc.notifier.notifyWatchers();
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(requestLeave).toHaveBeenCalledTimes(1);
+			const closing = editor._closeNavigatorMode();
+			doc.prompt = "tipPromptScope";
+			doc.notifier.notifyWatchers();
+			doc.prompt = "keyboardShortcuts";
+			doc.notifier.notifyWatchers();
+			leave.resolve("allow");
+			expect(await closing).toBeTrue();
+			await flushPromptChanges(doc);
+			expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+			expect(doc.prompt).toBe("keyboardShortcuts");
+			expect(routes).toEqual(["beatsPerBar", "keyboardShortcuts", "keyboardShortcuts"]);
+			expect(openerEffects).toEqual([
+				"publish:beatsPerBar", "focus", "publish:keyboardShortcuts", "focus",
+				"publish:keyboardShortcuts", "focus",
+			]);
+		} finally {
+			leave.resolve("allow");
+			await flushPromptChanges(doc);
+			await dispose();
+		}
+	});
+
+	for (const decision of ["vetoed", "failed"] as const) {
+		test(`a ${decision} Keyboard Shortcuts request replays the latest document intent`, async () => {
+			const { doc, router, routes, runtime, openerEffects, dispose } = setup();
+			const leave = Promise.withResolvers<"deny">();
+			try {
+				await router.routePrompt("beatsPerBar");
+				const requestLeave = spyOn(runtime.attachedOwner!.lifecycle, "requestLeave")
+					.mockReturnValueOnce(leave.promise);
+				doc.prompt = "keyboardShortcuts";
+				doc.notifier.notifyWatchers();
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(requestLeave).toHaveBeenCalledTimes(1);
+				doc.prompt = "tipPromptScope";
+				doc.notifier.notifyWatchers();
+				doc.prompt = "keyboardShortcuts";
+				doc.notifier.notifyWatchers();
+				if (decision === "vetoed") leave.resolve("deny");
+				else leave.reject(new Error("leave failed"));
+				await flushPromptChanges(doc);
+				expect(requestLeave).toHaveBeenCalledTimes(2);
+				expect(runtime.attachedPaneId).toBe("keyboardShortcuts");
+				expect(doc.prompt).toBe("keyboardShortcuts");
+				expect(routes).toEqual(["beatsPerBar", "keyboardShortcuts", "keyboardShortcuts"]);
+				expect(openerEffects).toEqual(["publish:beatsPerBar", "focus", "publish:keyboardShortcuts", "focus"]);
+			} finally {
+				leave.resolve("deny");
+				await flushPromptChanges(doc);
+				await dispose();
+			}
+		});
+	}
+
+	test("latest document close survives Tempo publishing after Help was superseded", async () => {
+		const fixture = setup();
+		const { doc, editor, router, runtime, routes, openerEffects, dispose } = fixture;
+		const generic = { paneId: "tipPromptScope" };
+		try {
+			const popup = await popOut(fixture, generic.paneId);
+			const detached = runtime.findDetached(generic)!;
+			const focus = spyOn(popup, "focus");
+			const watcher = spyOn(editor, "_onDocPromptChange");
+			doc.notifier.flushGate = () => false;
+			const tempo = router.routePrompt("tempo");
+			doc.prompt = generic.paneId;
+			doc.prompt = null;
+			expect(await tempo).toBeTrue();
+			expect(watcher).not.toHaveBeenCalled();
+			expect(runtime.attachedPaneId).toBe(generic.paneId);
+			const close = spyOn(runtime, "closeNavigator");
+			await flushPromptChanges(doc);
+			expect(runtime.attachedPaneId).toBeNull();
+			expect(doc.prompt).toBeNull();
+			expect(focus).not.toHaveBeenCalled();
+			expect(runtime.findDetached(generic) === detached).toBeTrue();
+			expect(routes).toEqual([generic.paneId, generic.paneId]);
+			expect(openerEffects).toEqual([
+				`publish:${generic.paneId}`, "focus", `publish:${generic.paneId}`, "focus",
+			]);
+			expect(close).toHaveBeenCalledTimes(1);
+			const generation = doc.notifier.generation;
+			await flushPromptChanges(doc);
+			expect(doc.notifier.generation).toBe(generation);
+			expect(close).toHaveBeenCalledTimes(1);
+		} finally {
+			doc.notifier.flushGate = () => true;
+			await runtime.findDetached(generic)?.close();
+			await dispose();
+		}
+	});
+
+	for (const ordering of ["older Help", "older null", "newer Help", "newer null"] as const) {
+		test(`direct close and next pane preserve document intent order: ${ordering}`, async () => {
+			const fixture = setup();
+			const { doc, editor, router, runtime, routes, openerEffects, dispose } = fixture;
+			const generic = { paneId: "tipPromptScope" };
+			const next = "keyboardShortcuts";
+			const newer = ordering.startsWith("newer");
+			const requested = ordering.endsWith("Help") ? generic.paneId : null;
+			const gate = Promise.withResolvers<"close">();
+			try {
+				const popup = await popOut(fixture, generic.paneId);
+				const detached = runtime.findDetached(generic)!;
+				const focus = spyOn(popup, "focus");
+				doc.notifier.flushGate = () => false;
+				const tempo = router.routePrompt("tempo");
+				if (!newer) {
+					// Publish Tempo after the older Help write, or write null against a published Tempo.
+					if (requested === null) await tempo;
+					doc.prompt = requested;
+				} else {
+					// Give the later write a different document value to replace.
+					doc.prompt = next;
+				}
+				await tempo;
+				const owner = runtime.attachedOwner!;
+				const requestClose = spyOn(owner.lifecycle, "requestClose").mockReturnValue(gate.promise);
+				const close = spyOn(runtime, "closeNavigator");
+				const watcher = spyOn(editor, "_onDocPromptChange");
+				const closing = editor._closeNavigatorMode();
+				await Promise.resolve();
+				expect(requestClose).toHaveBeenCalledTimes(1);
+				if (newer) doc.prompt = requested;
+				gate.resolve("close");
+				expect(await closing).toBeTrue();
+				expect(await router.routePrompt(next)).toBeTrue();
+				const attached = runtime.attachedOwner;
+				expect(watcher).not.toHaveBeenCalled();
+				await flushPromptChanges(doc);
+				const closeNext = newer && requested === null;
+				const focusHelp = newer && requested !== null;
+				expect(runtime.attachedOwner === (closeNext ? null : attached)).toBeTrue();
+				expect(doc.prompt).toBe(closeNext ? null : next);
+				expect(focus).toHaveBeenCalledTimes(focusHelp ? 1 : 0);
+				expect(runtime.findDetached(generic) === detached).toBeTrue();
+				expect(routes).toEqual([generic.paneId, generic.paneId, next, ...(focusHelp ? [generic.paneId] : [])]);
+				expect(openerEffects).toEqual([
+					`publish:${generic.paneId}`, "focus", `publish:${generic.paneId}`, "focus", `publish:${next}`, "focus",
+				]);
+				const promptGeneration = doc.promptGeneration;
+				doc.prompt = doc.prompt;
+				expect(doc.promptGeneration).toBe(promptGeneration);
+				doc.notifier.changed();
+				const generation = doc.notifier.generation;
+				await flushPromptChanges(doc);
+				expect(doc.notifier.generation).toBe(generation);
+				expect(close).toHaveBeenCalledTimes(closeNext ? 2 : 1);
+				expect(routes).toHaveLength(focusHelp ? 4 : 3);
+				expect(focus).toHaveBeenCalledTimes(focusHelp ? 1 : 0);
+			} finally {
+				gate.resolve("close");
+				doc.notifier.flushGate = () => true;
+				await runtime.findDetached(generic)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	for (const decision of ["close", "keep-open"] as const) {
+		test(`direct close defers an unread Help request until the ${decision} decision`, async () => {
+			const fixture = setup();
+			const { doc, editor, router, runtime, routes, dispose } = fixture;
+			const generic = { paneId: "tipPromptScope" };
+			const gate = Promise.withResolvers<typeof decision>();
+			try {
+				const popup = await popOut(fixture, generic.paneId);
+				const focus = spyOn(popup, "focus");
+				doc.notifier.flushGate = () => false;
+				const tempo = router.routePrompt("tempo");
+				doc.prompt = generic.paneId;
+				await tempo;
+				const owner = runtime.attachedOwner!;
+				spyOn(owner.lifecycle, "requestClose").mockImplementationOnce(() => gate.promise);
+				const closing = editor._closeNavigatorMode();
+				doc.notifier.notifyWatchers();
+				expect(routes).toEqual([generic.paneId, generic.paneId]);
+				expect(focus).not.toHaveBeenCalled();
+				gate.resolve(decision);
+				expect(await closing).toBe(decision === "close");
+				await flushPromptChanges(doc);
+				const denied = decision === "keep-open";
+				expect(focus).toHaveBeenCalledTimes(denied ? 1 : 0);
+				expect(runtime.attachedOwner === (denied ? owner : null)).toBeTrue();
+				expect(doc.prompt).toBe(denied ? generic.paneId : null);
+				expect(routes).toEqual([generic.paneId, generic.paneId, ...(denied ? [generic.paneId] : [])]);
+			} finally {
+				gate.resolve(decision);
+				doc.notifier.flushGate = () => true;
+				await runtime.findDetached(generic)?.close();
+				await dispose();
+			}
+		});
+
+		test(`fresh detached reopen survives an older attached close decision: ${decision}`, async () => {
+			const fixture = setup();
+			const { doc, editor, router, runtime, dispose } = fixture;
+			const gate = Promise.withResolvers<typeof decision>();
+			try {
+				const popup = await popOut(fixture, beatsRoute.paneId);
+				const detached = runtime.findDetached(beatsRoute)!;
+				const focus = spyOn(popup, "focus");
+				await router.routePrompt("keyboardShortcuts");
+				const owner = runtime.attachedOwner!;
+				const requestClose = spyOn(owner.lifecycle, "requestClose").mockReturnValue(gate.promise);
+				doc.notifier.flushGate = () => false;
+				doc.prompt = null;
+				doc.notifier.notifyWatchers();
+				await Promise.resolve();
+				expect(requestClose).toHaveBeenCalledTimes(1);
+				doc.openPrompt("addExternal");
+				doc.notifier.notifyWatchers();
+				doc.openPrompt(beatsRoute.paneId);
+				const activateDetached = spyOn(detached, "focus");
+				gate.resolve(decision);
+				await new Promise<void>((resolve) => setTimeout(resolve, 5));
+				expect(activateDetached).toHaveBeenCalledTimes(1);
+				expect(focus).toHaveBeenCalledTimes(1);
+				expect(fixture.routes).toEqual([beatsRoute.paneId, "keyboardShortcuts", beatsRoute.paneId]);
+				expect(runtime.attachedOwner === (decision === "close" ? null : owner)).toBeTrue();
+				expect(doc.prompt).toBe(decision === "close" ? null : "keyboardShortcuts");
+				expect(editor._lastPromptOwner === runtime.attachedOwner).toBeTrue();
+				requestClose.mockRestore();
+			} finally {
+				doc.notifier.flushGate = () => true;
+				gate.resolve(decision);
+				await flushPromptChanges(doc);
+				await runtime.findDetached(beatsRoute)?.close();
+				await dispose();
+			}
+		});
+	}
+
+	test("denied detached close keeps dirty Add Samples available to the next document request", async () => {
+		const fixture = setup();
+		const { doc, editor, runtime, dispose } = fixture;
+		const route = { paneId: "addExternal" };
+		const confirm = spyOn(window, "confirm").mockReturnValue(false);
+		try {
+			const popup = await popOut(fixture, route.paneId);
+			const root = popup.document.querySelector("[data-navigator-scope]")!;
+			const buttons = Array.from(root.querySelectorAll("button"));
+			buttons.find((button) => button.textContent === "Add multiple")!.click();
+			root.querySelector("textarea")!.value = "https://example.com/unsaved.wav";
+			buttons.find((button) => button.textContent === "Add URLs")!.click();
+			const detached = runtime.findDetached(route)!;
+			const popupFocus = spyOn(popup, "focus");
+			popup.document.querySelector<HTMLButtonElement>('[aria-label="Close pane"]')!.click();
+			expect(await detached.close()).toBeFalse();
+			expect(confirm).toHaveBeenCalledTimes(1);
+			doc.openPrompt(route.paneId);
+			await flushPromptChanges(doc);
+			expect(confirm).toHaveBeenCalledTimes(1);
+			expect(popupFocus).toHaveBeenCalledTimes(1);
+			expect(runtime.findDetached(route) === detached).toBeTrue();
+			expect(root.isConnected).toBeTrue();
+			expect(editor._lastPromptOwner).toBeNull();
+			expect(doc.prompt).toBeNull();
+		} finally {
+			confirm.mockReturnValue(true);
+			try {
+				await runtime.findDetached(route)?.close();
+				await dispose();
+			} finally {
+				confirm.mockRestore();
+			}
+		}
+	});
+
+	test("blocked popup leaves the committed attached owner and mirror unchanged", async () => {
+		const { doc, editor, router, runtime, shell, dispose } = setup();
+		try {
+			await router.routePrompt(beatsRoute.paneId);
+			const owner = runtime.attachedOwner!;
+			detachInto(editor, null);
+			await flushPromptChanges(doc);
+			expect(runtime.findDetached(beatsRoute)).toBeNull();
+			expect(runtime.attachedOwner === owner).toBeTrue();
+			expect(editor._lastPromptOwner === owner).toBeTrue();
+			expect(shell.container.contains(owner.lifecycle.root.element)).toBeTrue();
+			expect(doc.prompt).toBe(beatsRoute.paneId);
+		} finally {
+			await dispose();
+		}
+	});
 
 	function countRecords(doc: SongEditor["doc"]): () => number {
 		let records = 0;
@@ -395,6 +1484,8 @@ describe("SongEditor legacy Navigator close actions", () => {
 			prototype.bind = () => { throw new Error("detached binding failed"); };
 			const popup = await popOut(fixture, beatsRoute.paneId);
 			expect(popup.closed).toBeTrue();
+			expect(doc.prompt).toBe(beatsRoute.paneId);
+			expect(editor._lastPromptOwner === runtime.attachedOwner).toBeTrue();
 			expect(runtime.findDetached(beatsRoute)).toBeNull();
 			expect(runtime.attachedPaneId).toBe(beatsRoute.paneId);
 			expect(shell.container.querySelector("[data-navigator-scope]") === root).toBeTrue();
@@ -473,32 +1564,47 @@ describe("SongEditor legacy Navigator close actions", () => {
 		}
 	});
 
-	test("detached close preserves the independently rooted native pane with the same scope and different context", async () => {
-		const fixture = setup();
-		const { doc, editor, runtime, dispose } = fixture;
-		const first = { paneId: "addExternal" };
-		const second = { ...first, context: { variant: 1 } };
-		try {
-			const firstPopup = await popOut(fixture, first.paneId);
-			const secondPopup = await popOut(fixture, second.paneId, second.context);
-			const firstRoot = firstPopup.document.querySelector("[data-navigator-scope]");
-			const secondRoot = secondPopup.document.querySelector("[data-navigator-scope]");
-			expect(firstRoot?.isConnected).toBeTrue();
-			expect(secondRoot?.isConnected).toBeTrue();
-			expect(firstRoot === secondRoot).toBeFalse();
-			expect(await runtime.findDetached(first)?.close()).toBeTrue();
-			expect(firstPopup.closed).toBeTrue();
-			expect(secondPopup.closed).toBeFalse();
-			expect(secondRoot?.isConnected).toBeTrue();
-			expect(secondPopup.document.querySelector("[data-navigator-scope]") === secondRoot).toBeTrue();
-			expect(doc.prompt).toBe(second.paneId);
-			expect(editor._lastPrompt).toBe(second.paneId);
-		} finally {
-			await runtime.findDetached(first)?.close();
-			await runtime.findDetached(second)?.close();
-			await dispose();
-		}
-	});
+	for (const detachPeer of [false, true]) {
+		test(`detached close preserves the same-scope native peer (also detached: ${detachPeer})`, async () => {
+			const fixture = setup();
+			const { doc, editor, runtime, shell, dispose } = fixture;
+			const first = { paneId: "addExternal" };
+			const second = { ...first, context: { variant: 1 } };
+			try {
+				const firstPopup = await popOut(fixture, first.paneId);
+				const peerPopup = detachPeer ? await popOut(fixture, second.paneId, second.context) : null;
+				if (peerPopup === null) await fixture.router.routePrompt(second.paneId, second.context);
+				const peerHost = peerPopup?.document ?? shell.container;
+				const peer = peerPopup === null ? runtime.attachedOwner : runtime.findDetached(second);
+				const firstRoot = firstPopup.document.querySelector("[data-navigator-scope]")!;
+				const peerRoot = peerHost.querySelector("[data-navigator-scope]")!;
+				expect(peer).not.toBeNull();
+				expect(firstRoot.isConnected).toBeTrue();
+				expect(peerRoot.isConnected).toBeTrue();
+				expect(firstRoot === peerRoot).toBeFalse();
+				expect(await runtime.findDetached(first)?.close()).toBeTrue();
+				expect(firstPopup.closed).toBeTrue();
+				expect(firstRoot.isConnected).toBeFalse();
+				expect(peerRoot.isConnected).toBeTrue();
+				expect(peerHost.querySelector("[data-navigator-scope]") === peerRoot).toBeTrue();
+				if (peerPopup !== null) {
+					expect(peerPopup.closed).toBeFalse();
+					expect(peerRoot.ownerDocument === peerPopup.document).toBeTrue();
+					expect(runtime.findDetached(second) === peer).toBeTrue();
+					expect(runtime.attachedOwner).toBeNull();
+				} else {
+					expect(runtime.attachedOwner === peer).toBeTrue();
+				}
+				const mirror = detachPeer ? null : second.paneId;
+				expect(doc.prompt).toBe(mirror);
+				expect(editor._lastPrompt).toBe(mirror);
+			} finally {
+				await runtime.findDetached(first)?.close();
+				await runtime.findDetached(second)?.close();
+				await dispose();
+			}
+		});
+	}
 
 	for (const beforeWatcher of [true, false]) {
 		test(`detached Beats per Bar reopens after route denial with pagehide ${beforeWatcher ? "before watcher" : "while pending"}`, async () => {
@@ -510,8 +1616,8 @@ describe("SongEditor legacy Navigator close actions", () => {
 				const root = manager.navigatorPrompt!.container;
 				const detached = runtime.findDetached(beatsRoute)!;
 				const closeObservations: (string | null | undefined)[][] = [];
-				const onClosed = editor._onDetachedPaneClosed.bind(editor);
-				editor._onDetachedPaneClosed = (owner) => {
+				const onClosed = editor._reconcileUnattachedPane.bind(editor);
+				editor._reconcileUnattachedPane = (owner) => {
 					onClosed(owner);
 					closeObservations.push([doc.prompt, editor._pendingPromptChange?.requested]);
 				};
@@ -546,7 +1652,7 @@ describe("SongEditor legacy Navigator close actions", () => {
 					afterDenial: { prompt: null, lastPrompt: null, hasRollbackOwner: false },
 					attached: beatsRoute.paneId,
 					routes: [beatsRoute.paneId],
-					requests: [[unavailable], [beatsRoute.paneId]],
+					requests: [[unavailable, undefined, undefined, expect.any(Function)], [beatsRoute.paneId, undefined, undefined, expect.any(Function)]],
 				});
 				expect(manager.navigatorPrompt!.container === root).toBeFalse();
 			} finally {
@@ -833,7 +1939,7 @@ describe("SongEditor detached Navigator routing", () => {
 					await detachInstrumentBrowser({ router, runtime }, detachedHost, () => {
 						detachedFocuses++;
 					});
-					// Explicit attached close establishes a null mirror without changing detach behavior.
+					// This fixture detaches directly on the runtime, bypassing SongEditor reconciliation.
 					if (attached === null) await editor._closeNavigatorMode();
 					else await router.routePrompt(attached);
 					await flushPromptChanges(doc);
@@ -1040,6 +2146,121 @@ describe("SongEditor detached Navigator routing", () => {
 });
 
 describe("SongEditor standalone prompt routing", () => {
+	for (const [scope, selector] of scopes) {
+		for (const decision of ["close", "keep-open"] as const) {
+			test(`${scope} remains unread until the watcher runs after direct ${decision}`, async () => {
+				const { doc, editor, router, runtime, routes, openerEffects, promptContainer, manager, dispose } = setup();
+				const closeGate = Promise.withResolvers<typeof decision>();
+				try {
+					await router.routePrompt("keyboardShortcuts");
+					const owner = runtime.attachedOwner!;
+					const requestClose = spyOn(owner.lifecycle, "requestClose").mockReturnValueOnce(closeGate.promise);
+					const open = spyOn(manager, "open");
+					doc.notifier.flushGate = () => false;
+					doc.prompt = scope;
+					const closing = editor._closeNavigatorMode();
+					await Promise.resolve();
+					expect(requestClose).toHaveBeenCalledTimes(1);
+					closeGate.resolve(decision);
+					expect(await closing).toBe(decision === "close");
+					expect(open).not.toHaveBeenCalled();
+					expect(doc.prompt).toBe(scope);
+					await flushPromptChanges(doc);
+					const standalone = promptContainer.querySelector(selector);
+					expect(standalone).not.toBeNull();
+					expect(open.mock.calls).toEqual([[scope]]);
+					expect(runtime.attachedOwner === (decision === "close" ? null : owner)).toBeTrue();
+					expect(doc.prompt).toBe(runtime.attachedPaneId);
+					expect(routes).toEqual(["keyboardShortcuts"]);
+					expect(openerEffects).toEqual(["publish:keyboardShortcuts", "focus"]);
+					doc.notifier.changed();
+					await flushPromptChanges(doc);
+					expect(promptContainer.querySelector(selector) === standalone).toBeTrue();
+					expect(open).toHaveBeenCalledTimes(1);
+				} finally {
+					closeGate.resolve(decision);
+					await flushPromptChanges(doc);
+					doc.notifier.flushGate = () => true;
+					await dispose();
+				}
+			});
+		}
+		for (const decision of ["close", "keep-open"] as const) {
+			for (const [ordering, delayedWatcher] of [
+				["standalone before", false], ["standalone after", false],
+				["queued before", false], ["queued after", false],
+				["queued before", true], ["queued after", true],
+			] as const) {
+				test(`${scope} dispatches ${delayedWatcher ? "after" : "during"} direct ${decision} with ${ordering} the boundary`, async () => {
+					const openGate = Promise.withResolvers<void>();
+					let gateNavigatorOpen = false;
+					const { doc, editor, router, runtime, routes, openerEffects, manager, promptContainer, dispose } = setup(
+						() => gateNavigatorOpen ? openGate.promise : Promise.resolve(),
+					);
+					const closeGate = Promise.withResolvers<typeof decision>();
+					const next = "beatsPerBar";
+					const queued = ordering.startsWith("queued");
+					const before = ordering.endsWith("before");
+					try {
+						await router.routePrompt("keyboardShortcuts");
+						doc.notifier.flushGate = () => false;
+						const open = spyOn(manager, "open");
+						const owner = runtime.attachedOwner!;
+						const requestClose = spyOn(owner.lifecycle, "requestClose").mockImplementationOnce(() => closeGate.promise);
+						if (queued) {
+							gateNavigatorOpen = true;
+							doc.prompt = "tipPromptScope";
+							doc.notifier.notifyWatchers();
+						}
+						if (before) doc.prompt = queued ? next : scope;
+						if (queued && before) doc.notifier.notifyWatchers();
+						const closing = editor._closeNavigatorMode();
+						await Promise.resolve();
+						expect(requestClose).toHaveBeenCalledTimes(1);
+						if (queued && !before) {
+							doc.prompt = next;
+							doc.notifier.notifyWatchers();
+						}
+						if (queued || !before) doc.prompt = scope;
+						if (!delayedWatcher) doc.notifier.notifyWatchers();
+						const attachedBeforeClose = promptContainer.querySelector(selector);
+						expect(attachedBeforeClose === null).toBe(delayedWatcher);
+						expect(runtime.attachedOwner === owner).toBeTrue();
+						expect(routes).toEqual(queued ? ["keyboardShortcuts", "tipPromptScope"] : ["keyboardShortcuts"]);
+						closeGate.resolve(decision);
+						expect(await closing).toBe(decision === "close");
+						if (delayedWatcher) {
+							expect(open).not.toHaveBeenCalled();
+							doc.notifier.notifyWatchers();
+						}
+						const standalone = promptContainer.querySelector(selector);
+						expect(standalone).not.toBeNull();
+						if (!delayedWatcher) expect(standalone === attachedBeforeClose).toBeTrue();
+						openGate.resolve();
+						await flushPromptChanges(doc);
+						const replay = queued && (!before || decision === "keep-open");
+						expect(routes).toEqual([
+							"keyboardShortcuts", ...(queued ? ["tipPromptScope"] : []), ...(replay ? [next] : []),
+						]);
+						const finalPane = replay ? next : queued ? "tipPromptScope" : decision === "close" ? null : "keyboardShortcuts";
+						expect(runtime.attachedPaneId).toBe(finalPane);
+						expect(doc.prompt).toBe(finalPane);
+						expect(open.mock.calls).toEqual([[scope]]);
+						expect(openerEffects).toEqual(routes.flatMap((paneId) => [`publish:${paneId}`, "focus"]));
+						expect(promptContainer.querySelectorAll(selector)).toHaveLength(1);
+						expect(promptContainer.querySelector(selector) === standalone).toBeTrue();
+					} finally {
+						closeGate.resolve(decision);
+						openGate.resolve();
+						await flushPromptChanges(doc);
+						doc.notifier.flushGate = () => true;
+						await dispose();
+					}
+				});
+			}
+		}
+	}
+
 	for (const queued of ["tipPromptScope", null]) {
 		test(`standalone consumption preserves queued Navigator intent: ${queued}`, async () => {
 			const pending = Promise.withResolvers<void>();

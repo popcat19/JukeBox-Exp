@@ -3,6 +3,7 @@
 import type {
 	DetachedFocusObservation,
 	HostLease,
+	NavigatorOpenGuard,
 	NavigatorOpenOutcome,
 	PaneHost,
 	PaneRoute,
@@ -44,8 +45,12 @@ export class NavigatorRuntime {
 		return this.token === null ? null : this.ownership.currentOwner(this.token);
 	}
 
-	open(route: PaneRoute, observation?: DetachedFocusObservation): Promise<NavigatorOpenOutcome> {
-		return this.serialize(() => this.openImpl(route, observation));
+	open(
+		route: PaneRoute,
+		observation?: DetachedFocusObservation,
+		guard?: NavigatorOpenGuard,
+	): Promise<NavigatorOpenOutcome> {
+		return this.serialize(() => guard?.(route) ?? this.openImpl(route, observation));
 	}
 
 	openThen(route: PaneRoute, afterOpen: () => void): Promise<boolean> {
@@ -116,6 +121,7 @@ export class NavigatorRuntime {
 			forceClose: () => Promise<void>,
 		) => DetachedPane,
 		host: PaneHost,
+		onTransfer?: (owner: PaneOwner) => void,
 	): Promise<DetachedPane | null> {
 		return this.serialize(() => {
 			if (this.token === null || this.lease === null) return null;
@@ -148,6 +154,7 @@ export class NavigatorRuntime {
 			this.ownership = new PaneOwnership();
 			this.token = null;
 			this.lease = null;
+			onTransfer?.(owner);
 			return pane;
 		});
 	}
